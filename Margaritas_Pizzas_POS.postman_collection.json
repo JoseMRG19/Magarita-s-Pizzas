@@ -115,7 +115,7 @@
         "url": { "raw": "{{baseUrl}}/api/audit", "host": [{ "ll": "{{baseUrl}}" }], "path": ["api", "audit"] }
       }
     },
-    // --- NUEVOS ENDPOINTS PARA REPORTES ---
+    
     {
       "name": "11️⃣ Ventas - Listar todas con vendedor",
       "request": {

@@ -1,6 +1,8 @@
 package usecase
 
-import "github.com/JoseMRG19/Magarita-s-Pizzas/backend/domain"
+import (
+	"github.com/JoseMRG19/Magarita-s-Pizzas/backend/domain"
+)
 
 type OrderUseCase struct {
 	repo domain.Repository
@@ -18,14 +20,6 @@ func (uc *OrderUseCase) SeedInitialProducts(products []domain.Product) error {
 	return uc.repo.SeedProducts(products)
 }
 
-func (uc *OrderUseCase) SeedUsers() error {
-	return uc.repo.SeedUsers()
-}
-
-func (uc *OrderUseCase) Authenticate(username, password string) (domain.User, error) {
-	return uc.repo.Authenticate(username, password)
-}
-
 func (uc *OrderUseCase) GetOrders() ([]domain.Order, error) {
 	return uc.repo.GetOrders()
 }
@@ -38,34 +32,44 @@ func (uc *OrderUseCase) UpdateStatus(id int, status string) error {
 	return uc.repo.UpdateOrderStatus(id, status)
 }
 
-func (uc *OrderUseCase) GetAuditLogs() ([]domain.AuditLog, error) {
-	return uc.repo.GetAuditLogs()
+// --- MÉTODOS DE PRODUCTOS ---
+
+func (uc *OrderUseCase) CrearProducto(producto domain.Product) error {
+	return uc.repo.CreateProduct(producto)
 }
 
-func (uc *OrderUseCase) GetDailySummary() (domain.DailySummary, error) {
-	orders, err := uc.repo.GetOrders()
-	if err != nil {
-		return domain.DailySummary{}, err
-	}
-
-	summary := domain.DailySummary{
-		ByPayment: map[string]float64{},
-	}
-	for _, o := range orders {
-		summary.TotalOrders++
-		summary.TotalSales += o.Total
-		if o.Pay != "" {
-			summary.ByPayment[o.Pay] += o.Total
-		}
-	}
-	return summary, nil
+func (uc *OrderUseCase) EditarProducto(id int, nombre string, active bool) error {
+	return uc.repo.UpdateProductPrice(id, nombre, active)
 }
 
-func (uc *OrderUseCase) RegistrarVenta(userID int, total float64, items []domain.OrderItem) error {
-	_, err := uc.repo.RegistrarVenta(userID, total, items)
-	return err
+func (uc *OrderUseCase) DesactivarProducto(id int) error {
+	return uc.repo.DesactivarProducto(id)
+}
+
+// --- MÉTODOS DE VENTAS Y USUARIOS ---
+
+func (uc *OrderUseCase) RegistrarVenta(userID int, total float64, items []domain.OrderItem) (int, error) {
+	return uc.repo.RegistrarVenta(userID, total, items)
 }
 
 func (uc *OrderUseCase) ListarVentasConDetalle() ([]map[string]interface{}, error) {
 	return uc.repo.ListarVentasConDetalle()
+}
+
+func (uc *OrderUseCase) Authenticate(username, password string) (domain.User, error) {
+	return uc.repo.Authenticate(username, password)
+}
+
+func (uc *OrderUseCase) SeedUsers() error {
+	return uc.repo.SeedUsers()
+}
+
+// --- MÉTODOS DE AUDITORÍA ---
+
+func (uc *OrderUseCase) LogAudit(userId int, action, details string) error {
+	return uc.repo.LogAudit(userId, action, details)
+}
+
+func (uc *OrderUseCase) GetAuditLogs() ([]domain.AuditLog, error) {
+	return uc.repo.GetAuditLogs()
 }
