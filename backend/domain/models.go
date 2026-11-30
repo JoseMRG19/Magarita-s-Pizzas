@@ -57,6 +57,9 @@ type Repository interface {
 	UpdateOrderStatus(id int, status string) error
 	UpdateOrder(order Order) (Order, error)
 
+	// Métodos para ventas, usuarios y auditoría
+	RegistrarVenta(userID int, total float64, items []OrderItem) (int, error)
+	ListarVentasConDetalle() ([]map[string]interface{}, error)
 	Authenticate(username, password string) (User, error)
 	SeedUsers() error
 	LogAudit(userId int, action, details string) error
