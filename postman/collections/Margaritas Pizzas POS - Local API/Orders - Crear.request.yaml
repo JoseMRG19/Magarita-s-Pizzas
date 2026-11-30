@@ -1,0 +1,37 @@
+$kind: http-request
+url: "{{baseUrl}}/api/orders"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "user_id": {{userId}},
+      "source": "💻 Caja PC",
+      "delivery": "Domicilio",
+      "client": "Juan Pérez",
+      "addr": "Cra 10 #5-20, Sabanagrande",
+      "pay": "Efectivo",
+      "status": "pending",
+      "total": 61000,
+      "items": [
+        {
+          "product_id": "t6",
+          "name": "Hawaiana",
+          "size": "M",
+          "borde": true,
+          "qty": 1,
+          "total": 54000
+        },
+        {
+          "product_id": "b7",
+          "name": "Coca-Cola",
+          "size": "Litro",
+          "borde": false,
+          "qty": 1,
+          "total": 7000
+        }
+      ]
+    }
+order: 4000

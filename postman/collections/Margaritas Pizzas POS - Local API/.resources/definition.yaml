@@ -1,0 +1,5 @@
+$kind: collection
+description: Colección para probar el backend local de Margarita's Pizzas POS (Go + SQLite).
+variables:
+  baseUrl: http://localhost:8080
+  userId: "2"
