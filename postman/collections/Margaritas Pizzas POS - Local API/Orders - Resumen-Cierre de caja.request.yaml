@@ -1,5 +1,0 @@
-$kind: http-request
-name: Orders - Resumen/Cierre de caja
-url: "{{baseUrl}}/api/orders/summary"
-method: GET
-order: 7000

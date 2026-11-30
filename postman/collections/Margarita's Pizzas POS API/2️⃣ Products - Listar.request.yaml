@@ -1,0 +1,4 @@
+$kind: http-request
+url: "[object Object]/api/products"
+method: GET
+order: 2000

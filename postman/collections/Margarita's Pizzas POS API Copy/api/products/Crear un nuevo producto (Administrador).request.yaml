@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/products"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "string",
+      "active": true
+    }
+settings: {}
+examples: ./.resources/Crear un nuevo producto (Administrador).resources/examples
+order: 2000

@@ -1,0 +1,34 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/orders"
+  method: POST
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "user_id": 7120,
+        "source": "string",
+        "delivery": "string",
+        "client": "string",
+        "addr": "string",
+        "pay": "string",
+        "status": "string",
+        "total": 9984.139666190584,
+        "items": [
+          {
+            "value": "reference #/components/schemas.OrderItem not found in the OpenAPI spec"
+          },
+          {
+            "value": "reference #/components/schemas.OrderItem not found in the OpenAPI spec"
+          }
+        ]
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  body:
+    type: text
+    content: ""
+order: 1000

@@ -1,0 +1,6 @@
+$kind: http-request
+url: "[object Object]/api/orders/ready/:id"
+method: GET
+pathVariables:
+  id: ""
+order: 6000

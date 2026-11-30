@@ -1,0 +1,9 @@
+$kind: http-request
+name: Obtener resumen de ventas/cierre de caja
+url: "{{baseUrl}}/api/orders/summary"
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Obtener resumen de ventas-cierre de caja.resources/examples
+order: 1000

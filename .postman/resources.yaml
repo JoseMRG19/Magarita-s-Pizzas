@@ -4,8 +4,11 @@ workspace:
 
 localResources:
   collections:
-    - ../Margaritas_Pizzas_POS.postman_collection.json
+    - ../Margarita's Pizzas POS API
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
 
 cloudResources:
   collections:
-    ../postman/collections/Margaritas Pizzas POS - Local API: 9d1be705-c0ea-457b-ac44-a3cdc5d45d5f
+    ../postman/collections/Margarita's Pizzas POS API: 9224d0ff-bec7-4996-8fa0-304e285ea14d
+    ../postman/collections/Margarita's Pizzas POS API Copy: 18a7a5ea-f72e-422a-9237-55673b2177b7

@@ -1,7 +1,0 @@
-$kind: http-request
-name: Orders - Ticket impresión (ESC/POS)
-url: "{{baseUrl}}/api/orders/print?id=1"
-method: GET
-queryParams:
-  id: "1"
-order: 9000

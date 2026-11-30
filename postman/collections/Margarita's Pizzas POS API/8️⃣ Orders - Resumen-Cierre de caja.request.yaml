@@ -1,0 +1,5 @@
+$kind: http-request
+name: 8️⃣ Orders - Resumen/Cierre de caja
+url: "[object Object]/api/orders/summary"
+method: GET
+order: 8000

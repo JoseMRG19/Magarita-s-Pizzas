@@ -1,4 +1,0 @@
-$kind: http-request
-url: "{{baseUrl}}/api/orders/export"
-method: GET
-order: 8000

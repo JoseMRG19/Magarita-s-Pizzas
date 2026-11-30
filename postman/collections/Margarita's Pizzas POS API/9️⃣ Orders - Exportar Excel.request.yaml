@@ -1,0 +1,4 @@
+$kind: http-request
+url: "[object Object]/api/orders/export"
+method: GET
+order: 9000
