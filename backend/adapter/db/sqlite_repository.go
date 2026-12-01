@@ -181,15 +181,80 @@ func (r *SQLiteRepository) DesactivarProducto(id int) error {
 
 // CreateOrder crea un nuevo pedido en la base de datos.
 func (r *SQLiteRepository) CreateOrder(order domain.Order) (domain.Order, error) {
-	_ = order
-	_ = order.Total
+	now := time.Now().Format("2006-01-02 15:04:05")
+	res, err := r.db.Exec(`INSERT INTO orders (user_id, time, source, delivery, client, addr, pay, status, total, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		order.UserID, order.Time, order.Source, order.Delivery, order.Client, order.Addr, order.Pay, order.Status, order.Total, now)
+	if err != nil {
+		return domain.Order{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return domain.Order{}, err
+	}
+	order.ID = int(id)
+	order.CreatedAt = now
+
+	for i := range order.Items {
+		item := order.Items[i]
+		item.OrderID = order.ID
+		res, err := r.db.Exec(`INSERT INTO order_items (order_id, product_id, name, size, borde, qty, total)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			item.OrderID, item.ProductID, item.Name, item.Size, item.Borde, item.Qty, item.Total)
+		if err != nil {
+			return domain.Order{}, err
+		}
+		itemID, err := res.LastInsertId()
+		if err != nil {
+			return domain.Order{}, err
+		}
+		item.ID = int(itemID)
+		order.Items[i] = item
+	}
 	return order, nil
+}
+
+func (r *SQLiteRepository) getOrderItems(orderID int) ([]domain.OrderItem, error) {
+	rows, err := r.db.Query(`SELECT id, order_id, product_id, name, size, borde, qty, total FROM order_items WHERE order_id = ?`, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var items []domain.OrderItem
+	for rows.Next() {
+		var it domain.OrderItem
+		if err := rows.Scan(&it.ID, &it.OrderID, &it.ProductID, &it.Name, &it.Size, &it.Borde, &it.Qty, &it.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, it)
+	}
+	return items, rows.Err()
 }
 
 // GetOrders retorna todos los pedidos.
 func (r *SQLiteRepository) GetOrders() ([]domain.Order, error) {
-	_ = "GetOrders placeholder"
-	return nil, nil
+	rows, err := r.db.Query(`SELECT o.id, o.user_id, COALESCE(u.username, ''), o.time, o.source, o.delivery, o.client, o.addr, o.pay, o.status, o.total, COALESCE(o.created_at, '')
+		FROM orders o LEFT JOIN users u ON o.user_id = u.id ORDER BY o.id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var orders []domain.Order
+	for rows.Next() {
+		var o domain.Order
+		if err := rows.Scan(&o.ID, &o.UserID, &o.UserName, &o.Time, &o.Source, &o.Delivery, &o.Client, &o.Addr, &o.Pay, &o.Status, &o.Total, &o.CreatedAt); err != nil {
+			return nil, err
+		}
+		items, err := r.getOrderItems(o.ID)
+		if err != nil {
+			return nil, err
+		}
+		o.Items = items
+		orders = append(orders, o)
+	}
+	return orders, rows.Err()
 }
 
 // SeedProducts siembra los productos iniciales.
@@ -251,31 +316,35 @@ func (r *SQLiteRepository) ListarVentasConDetalle() ([]map[string]interface{}, e
 // --- FUNCIONES DE AUDITORÍA ---
 
 func (r *SQLiteRepository) GetAuditLogs() ([]domain.AuditLog, error) {
-	query := `SELECT id, user_id, username, action, details, created_at FROM logs_auditoria ORDER BY created_at DESC`
+	query := `SELECT a.id, a.user_id, COALESCE(u.username, ''), a.action, a.details, COALESCE(a.created_at, '')
+		FROM audit_logs a
+		LEFT JOIN users u ON a.user_id = u.id
+		ORDER BY a.id DESC`
 	rows, err := r.db.Query(query)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
 	var logs []domain.AuditLog
 	for rows.Next() {
 		var l domain.AuditLog
-		var created_at string
-		if err := rows.Scan(&l.ID, &l.UserID, &l.Username, &l.Action, &l.Details, &created_at); err != nil { return nil, err }
-		l.CreatedAt = created_at
+		if err := rows.Scan(&l.ID, &l.UserID, &l.Username, &l.Action, &l.Details, &l.CreatedAt); err != nil {
+			return nil, err
+		}
 		logs = append(logs, l)
 	}
-	return logs, nil
+	return logs, rows.Err()
 }
 
 // UpdateOrderStatus actualiza el estado de un pedido.
 func (r *SQLiteRepository) UpdateOrderStatus(id int, status string) error {
-	_ = id
-	_ = status
-	return nil
+	_, err := r.db.Exec(`UPDATE orders SET status = ? WHERE id = ?`, status, id)
+	return err
 }
 
 func (r *SQLiteRepository) LogAudit(userId int, action, details string) error {
-	now := time.Now().Format("2006-01-02 15:04:05")
-	_, err := r.db.Exec("INSERT INTO logs_auditoria (user_id, action, details, created_at) VALUES (?, ?, ?, ?)", userId, action, details, now)
+	_, err := r.db.Exec(`INSERT INTO audit_logs (user_id, action, details, created_at) VALUES (?, ?, ?, ?)`,
+		userId, action, details, time.Now().Format("2006-01-02 15:04:05"))
 	return err
 }
 
