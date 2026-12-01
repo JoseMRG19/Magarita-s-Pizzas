@@ -1,9 +1,0 @@
-$kind: http-request
-url: "[object Object]/api/orders/status"
-method: PUT
-headers:
-  Content-Type: application/json
-body:
-  type: json
-  content: '{"id":1,"status":"listo"}'
-order: 5000

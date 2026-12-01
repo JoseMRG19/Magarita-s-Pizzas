@@ -1,8 +1,0 @@
-$kind: http-request
-url: "{{baseUrl}}/api/orders"
-method: GET
-headers:
-  Accept: application/json
-settings: {}
-examples: ./.resources/Listar todas las órdenes.resources/examples
-order: 7000

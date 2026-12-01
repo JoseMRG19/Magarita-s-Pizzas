@@ -1,0 +1,13 @@
+$kind: http-request
+name: Generar ticket térmico ESC/POS
+description: ""
+url: "{{baseUrl}}/api/orders/print"
+method: GET
+headers:
+  Accept: application/json
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/Generar ticket térmico ESC-POS.resources/examples
+order: 1000

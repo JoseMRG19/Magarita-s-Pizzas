@@ -1,0 +1,479 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Margarita's Pizzas POS API",
+    "description": "API local para pizzería desarrollado con Go + SQLite. Arquitectura hexagonal. Sin internet requerido.",
+    "version": "1.0.0",
+    "contact": {
+      "name": "Sistema POS Margarita"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Servidor de desarrollo local"
+    }
+  ],
+  "paths": {
+    "/api/login": {
+      "get": {
+        "summary": "No es GET, es POST para login",
+        "post": {
+          "summary": "Iniciar sesión de usuario",
+          "operationId": "login",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "username": {
+                      "type": "string",
+                      "description": "Nombre de usuario"
+                    },
+                    "password": {
+                      "type": "string",
+                      "description": "Contraseña"
+                    }
+                  },
+                  "example": {
+                    "username": "admin",
+                    "password": "1234"
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Usuario autenticado exitosamente",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/User"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/products": {
+      "get": {
+        "summary": "Listar todos los productos",
+        "operationId": "getProducts",
+        "responses": {
+          "200": {
+            "description": "Lista de productos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Product"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Crear un nuevo producto (Administrador)",
+        "operationId": "createProduct",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Producto creado exitosamente"
+          }
+        }
+      }
+    },
+    "/api/orders": {
+      "get": {
+        "summary": "Listar todas las órdenes",
+        "operationId": "listOrders",
+        "responses": {
+          "200": {
+            "description": "Lista de órdenes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Order"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Crear una nueva orden de pedido",
+        "operationId": "createOrder",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "user_id": { "type": "integer" },
+                  "source": { "type": "string" },
+                  "delivery": { "type": "string" },
+                  "client": { "type": "string" },
+                  "addr": { "type": "string" },
+                  "pay": { "type": "string" },
+                  "status": { "type": "string" },
+                  "total": { "type": "number" },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas.OrderItem"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Orden creada exitosamente"
+          }
+        }
+      }
+    },
+    "/api/orders/status": {
+      "post": {
+        "summary": "Actualizar estado de una orden (Ej: 'listo' o 'en_cocina')",
+        "operationId": "updateOrderStatus",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "integer" },
+                  "status": {
+                    "type": "string",
+                    "enum": ["pendiente", "en_cocina", "listo", "cancelado"]
+                  }
+                },
+                "required": ["id", "status"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estado actualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/ready/{id}": {
+      "get": {
+        "summary": "Marcar orden como 'listo' (Cocina)",
+        "operationId": "orderReady",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID de la orden",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Orden marcada como lista",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "listo": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/en_cocina/{id}": {
+      "get": {
+        "summary": "Marcar orden como 'en_cocina' (Cocina empezando preparación)",
+        "operationId": "orderEnCocina",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID de la orden",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Orden marcada como en cocina",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "en_cocina": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/summary": {
+      "get": {
+        "summary": "Obtener resumen de ventas/cierre de caja",
+        "operationId": "getDailySummary",
+        "responses": {
+          "200": {
+            "description": "Resumen de ventas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": { "type": "number" },
+                    "total_orders": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/export": {
+      "get": {
+        "summary": "Exportar reporte a Excel",
+        "operationId": "exportExcel",
+        "responses": {
+          "200": {
+            "description": "Archivo Excel para descargar",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/print": {
+      "get": {
+        "summary": "Generar ticket térmico ESC/POS",
+        "operationId": "printTicket",
+        "responses": {
+          "200": {
+            "description": "Ticket en base64",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "escpos_base64": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit": {
+      "get": {
+        "summary": "Ver logs de actividad del sistema",
+        "operationId": "getAuditLogs",
+        "responses": {
+          "200": {
+            "description": "Lista de logs de actividad",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas.AuditLog"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ventas": {
+      "get": {
+        "summary": "Listar todas las ventas con detalle de vendedor",
+        "operationId": "listSales",
+        "responses": {
+          "200": {
+            "description": "Lista de ventas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas.SaleSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ventas/{id}": {
+      "get": {
+        "summary": "Ver detalle de una venta específica por ID",
+        "operationId": "getSaleById",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID de la venta",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalle de la venta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas.SaleDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "username": { "type": "string" },
+          "role": { "type": "string" }
+        }
+      },
+      "Product": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "active": { "type": "boolean" }
+        }
+      },
+      "ProductInput": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "active": { "type": "boolean" }
+        },
+        "required": ["name", "active"]
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "total": { "type": "number" },
+          "status": { "type": "string" }
+        }
+      },
+      "OrderItem": {
+        "type": "object",
+        "properties": {
+          "product_id": { "type": "string" },
+          "name": { "type": "string" },
+          "size": { "type": "string" },
+          "borde": { "type": "boolean" },
+          "qty": { "type": "integer" },
+          "total": { "type": "number" }
+        }
+      },
+      "AuditLog": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "user_id": { "type": "integer" },
+          "action": { "type": "string" },
+          "details": { "type": "string" },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "SaleSummary": {
+        "type": "object",
+        "properties": {
+          "venta_id": { "type": "integer" },
+          "vendedor": { "type": "string" },
+          "total_venta": { "type": "number" }
+        }
+      },
+      "SaleDetail": {
+        "type": "object",
+        "properties": {
+          "venta_id": { "type": "integer" },
+          "fecha": { "type": "string" },
+          "vendedor": { "type": "string" },
+          "total_venta": { "type": "number" },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "producto_id": { "type": "string" },
+                "nombre": { "type": "string" },
+                "talla": { "type": "string" },
+                "borde": { "type": "boolean" },
+                "cantidad": { "type": "integer" },
+                "subtotal": { "type": "number" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

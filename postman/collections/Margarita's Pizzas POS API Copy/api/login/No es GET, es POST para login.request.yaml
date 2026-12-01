@@ -1,5 +1,0 @@
-$kind: http-request
-url: "{{baseUrl}}/api/login"
-method: GET
-settings: {}
-order: 1000

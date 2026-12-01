@@ -1,0 +1,34 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/orders/summary"
+  method: GET
+  headers:
+    Accept: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "total": 4117.9275792295975,
+        "total_orders": 6368
+      }
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "total_orders": {
+            "type": "integer"
+          }
+        }
+      }
+order: 1000

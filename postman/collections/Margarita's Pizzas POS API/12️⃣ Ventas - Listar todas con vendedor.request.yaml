@@ -1,4 +1,0 @@
-$kind: http-request
-url: "[object Object]/api/ventas"
-method: GET
-order: 12000

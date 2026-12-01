@@ -1,0 +1,9 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/login"
+method: POST
+body:
+  type: text
+  content: ""
+settings: {}
+order: 1000

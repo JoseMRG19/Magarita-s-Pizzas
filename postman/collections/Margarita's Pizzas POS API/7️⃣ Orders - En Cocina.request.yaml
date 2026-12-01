@@ -1,6 +1,0 @@
-$kind: http-request
-url: "[object Object]/api/orders/en_cocina/:id"
-method: GET
-pathVariables:
-  id: ""
-order: 7000

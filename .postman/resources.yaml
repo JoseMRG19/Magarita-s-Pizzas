@@ -3,12 +3,14 @@ workspace:
   id: a4a38a63-40a1-4c33-8147-2b75975eccba
 
 localResources:
-  collections:
-    - ../Margarita's Pizzas POS API
+  collections: []
+  specs:
+    - ../postman/specs/Margarita's Pizzas POS API/swagger.json
 
 # Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
 
 cloudResources:
-  collections:
-    ../postman/collections/Margarita's Pizzas POS API: 9224d0ff-bec7-4996-8fa0-304e285ea14d
-    ../postman/collections/Margarita's Pizzas POS API Copy: 18a7a5ea-f72e-422a-9237-55673b2177b7
+  collections: {}
+resourceNameMappings:
+  specs:
+    - ../postman/specs/Margarita's Pizzas POS API/swagger.json: Margarita's Pizzas POS API

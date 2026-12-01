@@ -1,0 +1,64 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/orders"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "user_id": 8134,
+      "source": "string",
+      "delivery": "string",
+      "client": "string",
+      "addr": "string",
+      "pay": "string",
+      "status": "string",
+      "total": 4569.149925131869,
+      "items": [
+        {
+          "value": "reference #/components/schemas.OrderItem not found in the OpenAPI spec"
+        },
+        {
+          "value": "reference #/components/schemas.OrderItem not found in the OpenAPI spec"
+        }
+      ]
+    }
+  $type: |-
+    {
+      "type": "object",
+      "properties": {
+        "user_id": {
+          "type": "integer"
+        },
+        "source": {
+          "type": "string"
+        },
+        "delivery": {
+          "type": "string"
+        },
+        "client": {
+          "type": "string"
+        },
+        "addr": {
+          "type": "string"
+        },
+        "pay": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "total": {
+          "type": "number"
+        },
+        "items": {
+          "type": "array",
+          "items": {}
+        }
+      }
+    }
+settings: {}
+examples: ./.resources/Crear una nueva orden de pedido.resources/examples
+order: 2000

@@ -1,2 +1,0 @@
-$kind: collection
-description: Colección completa para probar el backend local de Margarita's Pizzas POS (Go + SQLite). Incluye autenticación, productos, pedidos con estados (en_cocina/listo), auditoría, cierre de caja y reportes de ventas.

@@ -1,0 +1,31 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/ventas"
+  method: GET
+  headers:
+    Accept: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "value": "reference #/components/schemas.SaleSummary not found in the OpenAPI spec"
+        },
+        {
+          "value": "reference #/components/schemas.SaleSummary not found in the OpenAPI spec"
+        }
+      ]
+    $type: |-
+      {
+        "type": "array",
+        "items": {}
+      }
+order: 1000

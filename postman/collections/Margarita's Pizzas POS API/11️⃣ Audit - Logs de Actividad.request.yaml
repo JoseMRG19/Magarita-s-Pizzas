@@ -1,4 +1,0 @@
-$kind: http-request
-url: "[object Object]/api/audit"
-method: GET
-order: 11000

@@ -1,8 +1,0 @@
-$kind: http-request
-name: 10️⃣ Orders - Ticket Impresión (ESC/POS)
-url: "[object Object]/api/orders/print?"
-method: GET
-queryParams:
-  - key: null
-    value: null
-order: 10000

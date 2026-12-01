@@ -1,8 +1,0 @@
-$kind: http-request
-url: "{{baseUrl}}/api/ventas"
-method: GET
-headers:
-  Accept: application/json
-settings: {}
-examples: ./.resources/Listar todas las ventas con detalle de vendedor.resources/examples
-order: 2000

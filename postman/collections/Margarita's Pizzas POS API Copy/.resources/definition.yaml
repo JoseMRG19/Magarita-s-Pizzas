@@ -1,8 +1,0 @@
-$kind: collection
-description: |-
-  API local para pizzería desarrollado con Go + SQLite. Arquitectura hexagonal. Sin internet requerido.
-
-  Contact Support:
-   Name: Sistema POS Margarita
-variables:
-  baseUrl: http://localhost:8080

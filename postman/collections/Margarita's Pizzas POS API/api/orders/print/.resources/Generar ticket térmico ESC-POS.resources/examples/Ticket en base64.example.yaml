@@ -1,0 +1,30 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/orders/print"
+  method: GET
+  headers:
+    Accept: application/json
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "escpos_base64": "string"
+      }
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "escpos_base64": {
+            "type": "string"
+          }
+        }
+      }
+order: 1000

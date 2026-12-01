@@ -1,0 +1,40 @@
+$kind: http-request
+name: "Actualizar estado de una orden (Ej: 'listo' o 'en_cocina')"
+description: ""
+url: "{{baseUrl}}/api/orders/status"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id": 6729,
+      "status": "cancelado"
+    }
+  $type: |-
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pendiente",
+            "en_cocina",
+            "listo",
+            "cancelado"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ]
+    }
+settings: {}
+examples: ./.resources/Actualizar estado de una orden (Ej- 'listo' o 'en_cocina').resources/examples
+order: 1000
