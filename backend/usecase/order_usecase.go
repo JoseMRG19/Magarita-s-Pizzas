@@ -28,6 +28,14 @@ func (uc *OrderUseCase) CreateOrder(order domain.Order) (domain.Order, error) {
 	return uc.repo.CreateOrder(order)
 }
 
+func (uc *OrderUseCase) UpdateOrder(order domain.Order) (domain.Order, error) {
+	return uc.repo.UpdateOrder(order)
+}
+
+func (uc *OrderUseCase) DeleteOrder(id int) error {
+	return uc.repo.DeleteOrder(id)
+}
+
 func (uc *OrderUseCase) UpdateStatus(id int, status string) error {
 	return uc.repo.UpdateOrderStatus(id, status)
 }
@@ -38,11 +46,11 @@ func (uc *OrderUseCase) CrearProducto(producto domain.Product) error {
 	return uc.repo.CreateProduct(producto)
 }
 
-func (uc *OrderUseCase) EditarProducto(id int, nombre string, active bool) error {
+func (uc *OrderUseCase) EditarProducto(id string, nombre string, active bool) error {
 	return uc.repo.UpdateProductPrice(id, nombre, active)
 }
 
-func (uc *OrderUseCase) DesactivarProducto(id int) error {
+func (uc *OrderUseCase) DesactivarProducto(id string) error {
 	return uc.repo.DesactivarProducto(id)
 }
 
@@ -62,6 +70,14 @@ func (uc *OrderUseCase) Authenticate(username, password string) (domain.User, er
 
 func (uc *OrderUseCase) SeedUsers() error {
 	return uc.repo.SeedUsers()
+}
+
+func (uc *OrderUseCase) HasUsers() (bool, error) {
+	return uc.repo.HasUsers()
+}
+
+func (uc *OrderUseCase) CreateUser(username, password, role string) (domain.User, error) {
+	return uc.repo.CreateUser(username, password, role)
 }
 
 // --- MÉTODOS DE AUDITORÍA ---

@@ -2,6 +2,7 @@ package httpadapter
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,6 +24,10 @@ func NewServer(uc *usecase.OrderUseCase) *Server {
 // RegisterRoutes registra todas las rutas HTTP.
 func (s *Server) RegisterRoutes() {
 	http.HandleFunc("/api/login", s.handleLogin)
+	http.HandleFunc("/api/auth/status", s.handleAuthStatus)
+	http.HandleFunc("/api/auth/setup", s.handleAuthSetup)
+	http.HandleFunc("/api/users", s.handleUsers)
+	http.HandleFunc("/api/network", s.handleNetwork)
 	http.HandleFunc("/api/products", s.handleProducts)
 	http.HandleFunc("/api/orders", s.handleOrders)
 	http.HandleFunc("/api/orders/status", s.handleUpdateStatus)
@@ -108,6 +113,42 @@ func (s *Server) handleOrders(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(createdOrder)
+	} else if r.Method == http.MethodPut {
+		var order domain.Order
+		if err := json.NewDecoder(r.Body).Decode(&order); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if order.ID == 0 {
+			http.Error(w, "id requerido", http.StatusBadRequest)
+			return
+		}
+		updated, err := s.useCase.UpdateOrder(order)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(updated)
+	} else if r.Method == http.MethodDelete {
+		idStr := r.URL.Query().Get("id")
+		var body struct{ ID int `json:"id"` }
+		if idStr == "" {
+			_ = json.NewDecoder(r.Body).Decode(&body)
+		} else {
+			id, _ := strconv.Atoi(idStr)
+			body.ID = id
+		}
+		if body.ID == 0 {
+			http.Error(w, "id requerido", http.StatusBadRequest)
+			return
+		}
+		if err := s.useCase.DeleteOrder(body.ID); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]bool{"success": true})
 	}
 }
 
@@ -247,8 +288,7 @@ func (s *Server) handleEditarProducto(w http.ResponseWriter, r *http.Request) {
 	}
 	path := r.URL.Path
 	parts := strings.Split(path, "/")
-	idStr := parts[len(parts)-1]
-	id, _ := strconv.Atoi(idStr)
+	id := parts[len(parts)-1]
 	var input struct {
 		Nombre string `json:"nombre"`
 		Active bool   `json:"active"`
@@ -273,7 +313,7 @@ func (s *Server) handleDesactivarProducto(w http.ResponseWriter, r *http.Request
 	}
 	path := r.URL.Path
 	parts := strings.Split(path, "/")
-	id, _ := strconv.Atoi(parts[len(parts)-1])
+	id := parts[len(parts)-1]
 	err := s.useCase.DesactivarProducto(id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -330,4 +370,144 @@ func (s *Server) handleVerVentaID(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(ventaEncontrada)
+}
+func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	hasUsers, err := s.useCase.HasUsers()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]bool{"has_users": hasUsers})
+}
+
+func (s *Server) handleAuthSetup(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	hasUsers, err := s.useCase.HasUsers()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if hasUsers {
+		http.Error(w, "ya existe un usuario administrador", http.StatusConflict)
+		return
+	}
+	var body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if strings.TrimSpace(body.Username) == "" || strings.TrimSpace(body.Password) == "" {
+		http.Error(w, "usuario y contraseña son requeridos", http.StatusBadRequest)
+		return
+	}
+	user, err := s.useCase.CreateUser(strings.TrimSpace(body.Username), body.Password, "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(user)
+}
+
+func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		AdminUsername string `json:"admin_username"`
+		AdminPassword string `json:"admin_password"`
+		Username      string `json:"username"`
+		Password      string `json:"password"`
+		Role          string `json:"role"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	admin, err := s.useCase.Authenticate(body.AdminUsername, body.AdminPassword)
+	if err != nil {
+		http.Error(w, "contraseña de administrador incorrecta", http.StatusForbidden)
+		return
+	}
+	if admin.Role != "admin" {
+		http.Error(w, "solo un administrador puede crear usuarios", http.StatusForbidden)
+		return
+	}
+	role := strings.TrimSpace(body.Role)
+	if role == "" || role == "waiter" {
+		role = "mesero"
+	}
+	if role != "mesero" && role != "admin" {
+		http.Error(w, "rol inválido", http.StatusBadRequest)
+		return
+	}
+	user, err := s.useCase.CreateUser(strings.TrimSpace(body.Username), body.Password, role)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(user)
+}
+
+func (s *Server) handleNetwork(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	ip := localIP()
+	port := "8080"
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{
+		"ip":  ip,
+		"url": "http://" + ip + ":" + port,
+	})
+}
+
+func localIP() string {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return "localhost"
+	}
+
+	var fallback string
+	for _, addr := range addrs {
+		ipNet, ok := addr.(*net.IPNet)
+		if !ok || ipNet.IP.IsLoopback() {
+			continue
+		}
+		ip4 := ipNet.IP.To4()
+		if ip4 == nil {
+			continue
+		}
+		ip := ip4.String()
+		if strings.HasPrefix(ip, "169.254.") {
+			if fallback == "" {
+				fallback = ip
+			}
+			continue
+		}
+		if strings.HasPrefix(ip, "192.168.") || strings.HasPrefix(ip, "10.") || strings.HasPrefix(ip, "172.") {
+			return ip
+		}
+		if fallback == "" {
+			fallback = ip
+		}
+	}
+	if fallback != "" {
+		return fallback
+	}
+	return "localhost"
 }

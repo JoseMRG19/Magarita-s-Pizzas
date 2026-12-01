@@ -1,0 +1,65 @@
+export interface ProductSize {
+  name: string;
+  price: number;
+}
+
+export interface Product {
+  id: string;
+  cat: string;
+  name: string;
+  desc: string;
+  emoji: string;
+  tag: string;
+  borde: number;
+  active?: boolean;
+  sizes: ProductSize[];
+}
+
+export interface OrderItem {
+  id?: number;
+  order_id?: number;
+  product_id: string;
+  name: string;
+  size: string;
+  borde: boolean;
+  qty: number;
+  total: number;
+}
+
+export interface Order {
+  id: number;
+  user_id: number;
+  user_name?: string;
+  time: string;
+  source: string;
+  delivery: string;
+  client: string;
+  addr: string;
+  pay: string;
+  status: string;
+  total: number;
+  created_at?: string;
+  items: OrderItem[];
+}
+
+export interface DailySummary {
+  total_orders: number;
+  total_sales: number;
+  by_payment: Record<string, number>;
+}
+
+export interface User {
+  id: number;
+  username: string;
+  role: string;
+}
+
+export interface CartItem {
+  key: string;
+  productId: string;
+  name: string;
+  size: string;
+  borde: boolean;
+  unit: number;
+  qty: number;
+}

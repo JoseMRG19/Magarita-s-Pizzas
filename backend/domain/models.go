@@ -71,18 +71,22 @@ type Repository interface {
 	SeedProducts(products []Product) error
 	GetOrders() ([]Order, error)
 	CreateOrder(order Order) (Order, error)
+	UpdateOrder(order Order) (Order, error)
+	DeleteOrder(id int) error
 	UpdateOrderStatus(id int, status string) error
 
 	// NUEVOS MÉTODOS PARA PRODUCTOS
 	CreateProduct(producto Product) error
-	UpdateProductPrice(id int, nombre string, active bool) error
-	DesactivarProducto(id int) error
+	UpdateProductPrice(id string, nombre string, active bool) error
+	DesactivarProducto(id string) error
 
 	// --- MÉTODOS DE VENTAS Y USUARIOS ---
 	RegistrarVenta(userID int, total float64, items []OrderItem) (int, error)
 	ListarVentasConDetalle() ([]map[string]interface{}, error)
 	Authenticate(username, password string) (User, error)
 	SeedUsers() error
+	HasUsers() (bool, error)
+	CreateUser(username, password, role string) (User, error)
 	LogAudit(userId int, action, details string) error
 	GetAuditLogs() ([]AuditLog, error)
 }
