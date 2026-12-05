@@ -3,9 +3,9 @@ import { QRCodeSVG } from 'qrcode.react';
 import { isMobile as isMobileDevice } from 'react-device-detect';
 import EmojiPicker, { Categories } from 'emoji-picker-react';
 import { api, clearAuthToken, setAuthToken } from './api';
-import type { AuditLog, CartItem, Category, DailySummary, Order, Product, User } from './types';
+import type { AuditLog, BordePrices, CartItem, Category, DailySummary, Order, Product, User } from './types';
 
-const BORDE = [8000, 12000, 15000, 17000, 20000];
+const DEFAULT_BORDE: BordePrices = { P: 8000, S: 12000, M: 15000, L: 17000, XL: 20000 };
 const DEFAULT_CATS = ['Tradicionales', 'Especiales', 'Súper Especiales', 'Lasañas', 'Calzones', 'Bebidas'];
 
 const STATUS_LABELS: Record<string, string> = {
@@ -27,10 +27,18 @@ const STATUS_ACTION: Record<string, string> = {
 };
 
 const cop = (n: number) => '$' + Math.round(n).toLocaleString('es-CO');
-const calcUnit = (p: Product, si: number, b: boolean) => {
+const getBordePrice = (sizeName: string, sizeIndex: number, prices: BordePrices) => {
+  const byName = (prices as unknown as Record<string, number>)[sizeName];
+  if (typeof byName === 'number' && Number.isFinite(byName)) return byName;
+  const order: (keyof BordePrices)[] = ['P', 'S', 'M', 'L', 'XL'];
+  return prices[order[sizeIndex] ?? 'P'] ?? 0;
+};
+
+const calcUnit = (p: Product, si: number, b: boolean, bordePrices: BordePrices) => {
   const safeIndex = Math.max(0, Math.min(si, p.sizes.length - 1));
   const base = p.sizes[safeIndex]?.price ?? 0;
-  return base + (b && p.borde ? (BORDE[safeIndex] || 0) : 0);
+  const sizeName = p.sizes[safeIndex]?.name || '';
+  return base + (b && p.borde ? getBordePrice(sizeName, safeIndex, bordePrices) : 0);
 };
 const localDateKey = () => {
   const d = new Date();
@@ -49,6 +57,7 @@ type ModalState =
   | { type: 'qr' }
   | { type: 'products' }
   | { type: 'categories' }
+  | { type: 'bordes' }
   | { type: 'history' }
   | { type: 'audit' };
 
@@ -88,6 +97,7 @@ export default function App() {
   }, [user]);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [bordePrices, setBordePrices] = useState<BordePrices>(DEFAULT_BORDE);
   const [orders, setOrders] = useState<Order[]>([]);
   const [summary, setSummary] = useState<DailySummary | null>(null);
   const [cat, setCat] = useState('Todo');
@@ -144,11 +154,18 @@ export default function App() {
   const loadAll = async () => {
     try {
       setLoading(true);
-      const [p, o, s, c] = await Promise.all([api.getProducts(), api.getOrders(), api.getSummary(), api.getCategories().catch(() => [])]);
+      const [p, o, s, c, bp] = await Promise.all([
+        api.getProducts(),
+        api.getOrders(),
+        api.getSummary(),
+        api.getCategories().catch(() => []),
+        api.getBordePrices().catch(() => DEFAULT_BORDE),
+      ]);
       setProducts(p || []);
       setOrders(o || []);
       setSummary(s);
       setCategories(c || []);
+      setBordePrices(bp || DEFAULT_BORDE);
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error cargando datos');
@@ -269,7 +286,7 @@ export default function App() {
     const b = !!selBorde[p.id] && !!p.borde;
     const key = `${p.id}-${si}-${b ? 1 : 0}`;
     const size = p.sizes[si]?.name || '';
-    const unit = calcUnit(p, si, b);
+    const unit = calcUnit(p, si, b, bordePrices);
     setCart((prev) => {
       const ex = prev.find((c) => c.key === key);
       if (ex) return prev.map((c) => (c.key === key ? { ...c, qty: c.qty + 1 } : c));
@@ -512,6 +529,7 @@ export default function App() {
           {user?.role === 'admin' && <button className="btn-top" onClick={() => { setProductModalMode('create'); setModal({ type: 'products' }); }}>➕ Crear Producto</button>}
           {user?.role === 'admin' && <button className="btn-top" onClick={() => { setProductModalMode('edit'); setModal({ type: 'products' }); }}>✏️ Editar Productos</button>}
           {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'categories' })}>📁 Categorías</button>}
+          {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'bordes' })}>🧀 Precios de borde</button>}
           <button className="btn-top" onClick={() => setModal({ type: 'history' })}>🗂️ Historial</button>
           {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'audit' })}>📜 Auditoría</button>}
           <button className="btn-top" onClick={() => setModal({ type: 'qr' })}><span className="dot-live"></span> QR Móvil</button>
@@ -565,6 +583,7 @@ export default function App() {
                     product={p}
                     sizeIdx={selSize[p.id] || 0}
                     borde={!!selBorde[p.id]}
+                    bordePrices={bordePrices}
                     onSize={(i) => setSelSize((s) => ({ ...s, [p.id]: i }))}
                     onBorde={() => setSelBorde((s) => ({ ...s, [p.id]: !s[p.id] }))}
                     onAdd={() => addToCart(p)}
@@ -626,6 +645,7 @@ export default function App() {
                       product={p}
                       sizeIdx={selSize[p.id] || 0}
                       borde={!!selBorde[p.id]}
+                      bordePrices={bordePrices}
                       onSize={(i) => setSelSize((s) => ({ ...s, [p.id]: i }))}
                       onBorde={() => setSelBorde((s) => ({ ...s, [p.id]: !s[p.id] }))}
                       onAdd={() => addToCart(p)}
@@ -691,6 +711,7 @@ export default function App() {
             {modal.type === 'qr' && <QrModal onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'products' && <ProductsModal products={products} categories={categories} mode={productModalMode} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
             {modal.type === 'categories' && <CategoriesModal categories={categories} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
+            {modal.type === 'bordes' && <BordesModal prices={bordePrices} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
             {modal.type === 'history' && <HistoryModal onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'audit' && <AuditModal onClose={() => setModal({ type: 'none' })} />}
           </div>
@@ -747,14 +768,16 @@ export default function App() {
   );
 }
 
-function ProductCard({ product: p, sizeIdx, borde, onSize, onBorde, onAdd }: {
-  product: Product; sizeIdx: number; borde: boolean;
+function ProductCard({ product: p, sizeIdx, borde, bordePrices, onSize, onBorde, onAdd }: {
+  product: Product; sizeIdx: number; borde: boolean; bordePrices: BordePrices;
   onSize: (i: number) => void; onBorde: () => void; onAdd: () => void;
 }) {
   const [ok, setOk] = useState(false);
   const si = Math.min(sizeIdx, p.sizes.length - 1);
   const b = borde && !!p.borde;
-  const price = calcUnit(p, si, b);
+  const price = calcUnit(p, si, b, bordePrices);
+  const sizeName = p.sizes[si]?.name || '';
+  const bordePrice = getBordePrice(sizeName, si, bordePrices);
   const inactive = p.active === false;
   return (
     <article className={`p-card ${p.cat.includes('Súper') ? 'hot' : ''} ${inactive ? 'inactive' : ''}`}>
@@ -774,7 +797,7 @@ function ProductCard({ product: p, sizeIdx, borde, onSize, onBorde, onAdd }: {
       </div>
       {!!p.borde && (
         <button className={`bord-btn ${b ? 'active' : ''}`} onClick={onBorde} disabled={inactive}>
-          {b ? '✓ ' : ''}Borde de queso +{cop(BORDE[si] || 0)}
+          {b ? '✓ ' : ''}Borde de queso +{cop(bordePrice)}
         </button>
       )}
       <div className="p-buy">
@@ -1382,6 +1405,67 @@ function ProductsModal({ products, categories, mode, onClose, onSaved }: { produ
           danger={confirmAction.confirmLabel.toLowerCase().includes('desactivar')}
           onCancel={() => setConfirmAction(null)}
           onConfirm={confirmAction.onConfirm}
+          busy={saving}
+        />
+      )}
+    </>
+  );
+}
+
+function BordesModal({ prices, onClose, onSaved }: { prices: BordePrices; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [form, setForm] = useState<BordePrices>(prices);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [confirmSave, setConfirmSave] = useState(false);
+
+  useEffect(() => { setForm(prices); }, [prices]);
+
+  const setVal = (key: keyof BordePrices, value: string) => {
+    const n = Number(value);
+    setForm((prev) => ({ ...prev, [key]: Number.isFinite(n) && n >= 0 ? Math.round(n) : 0 }));
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setMessage('');
+    try {
+      await api.setBordePrices(form);
+      setMessage('✅ Precios de borde actualizados');
+      await onSaved();
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'No se pudo guardar');
+    } finally {
+      setSaving(false);
+      setConfirmSave(false);
+    }
+  };
+
+  return (
+    <>
+      <h3>🧀 Precios de borde</h3>
+      <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: -6 }}>
+        Estos precios se usan solo cuando una pizza tiene activada la opción de borde.
+      </p>
+      <div className="login-form">
+        {(['P', 'S', 'M', 'L', 'XL'] as (keyof BordePrices)[]).map((k) => (
+          <div key={k}>
+            <label>Tamaño {k}</label>
+            <input className="field" type="number" min={0} value={form[k]} onChange={(e) => setVal(k, e.target.value)} />
+          </div>
+        ))}
+        {message && <div className={message.startsWith('✅') ? 'login-error ok' : 'login-error'}>{message}</div>}
+      </div>
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+        <button className="btn-xs" onClick={onClose}>Cerrar</button>
+        <button className="btn-xs ok" onClick={() => setConfirmSave(true)} disabled={saving}>{saving ? 'Guardando...' : '💾 Guardar'}</button>
+      </div>
+      {confirmSave && (
+        <ConfirmDialog
+          title="Guardar precios de borde"
+          text="¿Deseas actualizar los precios del borde de queso?"
+          confirmLabel="Sí, guardar"
+          onCancel={() => setConfirmSave(false)}
+          onConfirm={() => void save()}
           busy={saving}
         />
       )}

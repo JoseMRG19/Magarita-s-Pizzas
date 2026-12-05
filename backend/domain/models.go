@@ -110,7 +110,7 @@ type Repository interface {
 	GetDailySummary(date string) (DailySummary, error)
 
 	// Ventas (histórico derivado de pedidos)
-	ListarVentasConDetalle() ([]map[string]interface{}, error)
+	ListarVentasConDetalle(limit int, date string) ([]map[string]interface{}, error)
 
 	// Usuarios y seguridad
 	Authenticate(username, password string) (User, error)
@@ -119,5 +119,9 @@ type Repository interface {
 
 	// Auditoría
 	LogAudit(userID int, action, details string) error
-	GetAuditLogs() ([]AuditLog, error)
+	GetAuditLogs(limit int, date string) ([]AuditLog, error)
+
+	// Configuración
+	GetSetting(key string) (string, error)
+	SetSetting(key, value string) error
 }

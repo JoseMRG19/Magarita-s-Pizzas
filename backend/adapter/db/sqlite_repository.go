@@ -100,6 +100,10 @@ func (r *SQLiteRepository) initTables() error {
 		details TEXT,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
+	CREATE TABLE IF NOT EXISTS settings (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL
+	);
 	CREATE TABLE IF NOT EXISTS ventas (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		user_id INTEGER,
@@ -721,15 +725,33 @@ func (r *SQLiteRepository) GetDailySummary(date string) (domain.DailySummary, er
 
 // --- VENTAS (histórico derivado de los pedidos) ---
 
-func (r *SQLiteRepository) ListarVentasConDetalle() ([]map[string]interface{}, error) {
-	rows, err := r.db.Query(`
+func (r *SQLiteRepository) ListarVentasConDetalle(limit int, date string) ([]map[string]interface{}, error) {
+	if limit <= 0 {
+		limit = 200
+	}
+	if limit > 1000 {
+		limit = 1000
+	}
+
+	args := []interface{}{}
+	whereIDs := ""
+	if strings.TrimSpace(date) != "" {
+		whereIDs = "WHERE substr(COALESCE(created_at,''),1,10) = ?"
+		args = append(args, strings.TrimSpace(date))
+	}
+	args = append(args, limit)
+
+	query := `
 		SELECT o.id, COALESCE(o.created_at,''), COALESCE(u.username,''), COALESCE(o.total,0), COALESCE(o.pay,''),
 		       COALESCE(i.product_id,''), COALESCE(i.name,''), COALESCE(i.size,''),
 		       COALESCE(i.borde,0), COALESCE(i.qty,0), COALESCE(i.total,0)
 		FROM orders o
 		LEFT JOIN users u ON o.user_id = u.id
 		LEFT JOIN order_items i ON o.id = i.order_id
-		ORDER BY o.id DESC, i.id ASC`)
+		WHERE o.id IN (SELECT id FROM orders ` + whereIDs + ` ORDER BY id DESC LIMIT ?)
+		ORDER BY o.id DESC, i.id ASC`
+
+	rows, err := r.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -786,13 +808,27 @@ func (r *SQLiteRepository) ListarVentasConDetalle() ([]map[string]interface{}, e
 
 // --- AUDITORÍA ---
 
-func (r *SQLiteRepository) GetAuditLogs() ([]domain.AuditLog, error) {
-	rows, err := r.db.Query(`
+func (r *SQLiteRepository) GetAuditLogs(limit int, date string) ([]domain.AuditLog, error) {
+	if limit <= 0 {
+		limit = 200
+	}
+	if limit > 1000 {
+		limit = 1000
+	}
+	query := `
 		SELECT a.id, COALESCE(a.user_id,0), COALESCE(u.username,''), COALESCE(a.action,''),
 		       COALESCE(a.details,''), COALESCE(a.created_at,'')
 		FROM audit_logs a
-		LEFT JOIN users u ON a.user_id = u.id
-		ORDER BY a.id DESC`)
+		LEFT JOIN users u ON a.user_id = u.id`
+	args := []interface{}{}
+	if strings.TrimSpace(date) != "" {
+		query += ` WHERE substr(COALESCE(a.created_at,''),1,10) = ?`
+		args = append(args, strings.TrimSpace(date))
+	}
+	query += ` ORDER BY a.id DESC LIMIT ?`
+	args = append(args, limit)
+
+	rows, err := r.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -813,6 +849,22 @@ func (r *SQLiteRepository) LogAudit(userID int, action, details string) error {
 	_, err := r.db.Exec(
 		`INSERT INTO audit_logs (user_id, action, details, created_at) VALUES (?, ?, ?, ?)`,
 		userID, action, details, time.Now().Format("2006-01-02 15:04:05"))
+	return err
+}
+
+// --- CONFIGURACIÓN ---
+
+func (r *SQLiteRepository) GetSetting(key string) (string, error) {
+	var value string
+	err := r.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
+	if err != nil {
+		return "", err
+	}
+	return value, nil
+}
+
+func (r *SQLiteRepository) SetSetting(key, value string) error {
+	_, err := r.db.Exec(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
 	return err
 }
 

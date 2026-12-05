@@ -1,4 +1,4 @@
-import type { AuditLog, Category, DailySummary, Order, OrderItem, Product, User } from './types';
+import type { AuditLog, BordePrices, Category, DailySummary, Order, OrderItem, Product, User } from './types';
 
 const TOKEN_KEY = 'mp_token';
 
@@ -53,6 +53,8 @@ export const api = {
   getCategories: () => request<Category[]>('/api/categories'),
   createCategory: (name: string) => request<Category>('/api/categories', { method: 'POST', body: JSON.stringify({ name }) }),
   deleteCategory: (id: number) => request<{ success: boolean }>(`/api/categories/${id}`, { method: 'DELETE' }),
+  getBordePrices: () => request<BordePrices>('/api/settings/bordes'),
+  setBordePrices: (prices: BordePrices) => request<BordePrices>('/api/settings/bordes', { method: 'PUT', body: JSON.stringify(prices) }),
   getOrders: (date?: string) => request<Order[]>(`/api/orders${date ? `?date=${encodeURIComponent(date)}` : ''}`),
   createOrder: (order: Partial<Order> & { items: OrderItem[] }) =>
     request<Order>('/api/orders', { method: 'POST', body: JSON.stringify(order) }),

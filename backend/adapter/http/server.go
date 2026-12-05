@@ -88,6 +88,10 @@ func (s *Server) RegisterRoutes() {
 	s.mux.HandleFunc("GET /api/audit", s.admin(s.handleAuditLogs))
 	s.mux.HandleFunc("GET /api/ventas", s.admin(s.handleListarVentas))
 	s.mux.HandleFunc("GET /api/ventas/{id}", s.admin(s.handleVerVentaID))
+
+	// Configuración
+	s.mux.HandleFunc("GET /api/settings/bordes", s.auth(s.handleGetBordePrices))
+	s.mux.HandleFunc("PUT /api/settings/bordes", s.admin(s.handleSetBordePrices))
 }
 
 // Handler devuelve el servidor HTTP con CORS, recuperación de pánicos y cabeceras seguras.
@@ -1082,7 +1086,14 @@ func formatCOP(value float64) string {
 // --- Auditoría y ventas ---
 
 func (s *Server) handleAuditLogs(w http.ResponseWriter, r *http.Request, _ domain.User) {
-	logs, err := s.useCase.GetAuditLogs()
+	limit := 200
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil {
+			limit = v
+		}
+	}
+	date := strings.TrimSpace(r.URL.Query().Get("date"))
+	logs, err := s.useCase.GetAuditLogs(limit, date)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -1130,6 +1141,68 @@ func (s *Server) handleVerVentaID(w http.ResponseWriter, r *http.Request, _ doma
 		}
 	}
 	http.Error(w, "venta no encontrada", http.StatusNotFound)
+}
+
+// --- Configuración ---
+
+type BordePrices struct {
+	P  float64 `json:"P"`
+	S  float64 `json:"S"`
+	M  float64 `json:"M"`
+	L  float64 `json:"L"`
+	XL float64 `json:"XL"`
+}
+
+func defaultBordePrices() BordePrices {
+	return BordePrices{P: 8000, S: 12000, M: 15000, L: 17000, XL: 20000}
+}
+
+func (s *Server) getBordePrices() (BordePrices, error) {
+	raw, err := s.useCase.GetSetting("borde_prices")
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return defaultBordePrices(), nil
+		}
+		return BordePrices{}, err
+	}
+	var prices BordePrices
+	if err := json.Unmarshal([]byte(raw), &prices); err != nil {
+		return defaultBordePrices(), nil
+	}
+	return prices, nil
+}
+
+func (s *Server) handleGetBordePrices(w http.ResponseWriter, r *http.Request, _ domain.User) {
+	prices, err := s.getBordePrices()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, prices)
+}
+
+func (s *Server) handleSetBordePrices(w http.ResponseWriter, r *http.Request, admin domain.User) {
+	var prices BordePrices
+	if !decodeJSON(w, r, &prices) {
+		return
+	}
+	for _, v := range []float64{prices.P, prices.S, prices.M, prices.L, prices.XL} {
+		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+			http.Error(w, "los precios de borde deben ser números válidos y no negativos", http.StatusBadRequest)
+			return
+		}
+	}
+	raw, err := json.Marshal(prices)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := s.useCase.SetSetting("borde_prices", string(raw)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	s.audit(admin.ID, "settings.bordes", fmt.Sprintf("Precios de borde actualizados P:%v S:%v M:%v L:%v XL:%v", prices.P, prices.S, prices.M, prices.L, prices.XL))
+	writeJSON(w, http.StatusOK, prices)
 }
 
 // --- Red ---

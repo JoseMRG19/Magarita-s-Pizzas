@@ -73,6 +73,14 @@ export interface Category {
   name: string;
 }
 
+export interface BordePrices {
+  P: number;
+  S: number;
+  M: number;
+  L: number;
+  XL: number;
+}
+
 export interface CartItem {
   key: string;
   productId: string;

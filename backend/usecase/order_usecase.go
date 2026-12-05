@@ -88,8 +88,8 @@ func (uc *OrderUseCase) GetDailySummary(date string) (domain.DailySummary, error
 
 // --- VENTAS ---
 
-func (uc *OrderUseCase) ListarVentasConDetalle() ([]map[string]interface{}, error) {
-	return uc.repo.ListarVentasConDetalle()
+func (uc *OrderUseCase) ListarVentasConDetalle(limit int, date string) ([]map[string]interface{}, error) {
+	return uc.repo.ListarVentasConDetalle(limit, date)
 }
 
 // --- USUARIOS ---
@@ -112,6 +112,16 @@ func (uc *OrderUseCase) LogAudit(userID int, action, details string) error {
 	return uc.repo.LogAudit(userID, action, details)
 }
 
-func (uc *OrderUseCase) GetAuditLogs() ([]domain.AuditLog, error) {
-	return uc.repo.GetAuditLogs()
+func (uc *OrderUseCase) GetAuditLogs(limit int, date string) ([]domain.AuditLog, error) {
+	return uc.repo.GetAuditLogs(limit, date)
+}
+
+// --- CONFIGURACIÓN ---
+
+func (uc *OrderUseCase) GetSetting(key string) (string, error) {
+	return uc.repo.GetSetting(key)
+}
+
+func (uc *OrderUseCase) SetSetting(key, value string) error {
+	return uc.repo.SetSetting(key, value)
 }
