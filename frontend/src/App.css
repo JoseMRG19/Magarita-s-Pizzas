@@ -329,6 +329,39 @@
     gap: 8px;
   }
   .p-card.hot { border-top-color: var(--gold); }
+  .p-card.inactive {
+    border-top-color: #7a7f87;
+    background: linear-gradient(180deg, rgba(120, 126, 135, 0.16), var(--surface));
+    opacity: 0.78;
+  }
+  .p-card.inactive .p-emoji {
+    border-color: #8a8f98;
+    filter: grayscale(1);
+  }
+  .p-card.inactive .p-name,
+  .p-card.inactive .p-desc,
+  .p-card.inactive .p-price { color: #a7adb7; }
+  .p-badge-off {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 800;
+    background: #3a3f46;
+    color: #f2c7c7;
+    border: 1px solid #7a3a3a;
+    padding: 2px 7px;
+    border-radius: 99px;
+    margin-top: 4px;
+  }
+  .p-card.inactive .btn-add,
+  .p-card.inactive .sz,
+  .p-card.inactive .bord-btn {
+    cursor: not-allowed;
+  }
+  .p-card.inactive .btn-add {
+    background: #5a5f66;
+    border-color: #6a7078;
+    color: #d7dbe0;
+  }
   .p-top { display: flex; align-items: center; gap: 8px; }
   .p-emoji {
     width: 36px; height: 36px; border-radius: 50%;
@@ -598,6 +631,39 @@
     font-size: 24px;
     font-weight: 400;
   }
+  .confirm-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.55);
+    display: grid;
+    place-items: center;
+    z-index: 80;
+    padding: 16px;
+  }
+  .confirm-box {
+    width: min(420px, 100%);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+    box-shadow: 0 16px 40px rgba(0,0,0,.45);
+  }
+  .confirm-box h4 {
+    margin: 0 0 8px;
+    font-size: 18px;
+  }
+  .confirm-box p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
   /* Tirilla térmica 58mm/80mm */
   .ticket-paper {
     background: #fff;
@@ -641,6 +707,12 @@
     box-shadow: 0 8px 20px rgba(0,0,0,.4);
     display: none;
     z-index: 60;
+  }
+
+  @media (max-width: 640px) {
+    .modal-box { padding: 14px; max-height: 92vh; }
+    .modal-box h3 { font-size: 20px; }
+    .product-prices { grid-template-columns: 1fr; }
   }
 
   @media (max-width: 1024px) {

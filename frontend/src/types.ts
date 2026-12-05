@@ -33,6 +33,7 @@ export interface Order {
   time: string;
   source: string;
   delivery: string;
+  delivery_fee?: number;
   client: string;
   addr: string;
   pay: string;
@@ -46,6 +47,7 @@ export interface DailySummary {
   date?: string;
   total_orders: number;
   total_sales: number;
+  total_delivery?: number;
   by_payment: Record<string, number>;
 }
 
@@ -63,6 +65,11 @@ export interface AuditLog {
   action: string;
   details: string;
   created_at: string;
+}
+
+export interface Category {
+  id: number;
+  name: string;
 }
 
 export interface CartItem {

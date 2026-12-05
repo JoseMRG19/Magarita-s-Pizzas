@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { isMobile as isMobileDevice } from 'react-device-detect';
+import EmojiPicker, { Categories } from 'emoji-picker-react';
 import { api, clearAuthToken, setAuthToken } from './api';
-import type { AuditLog, CartItem, DailySummary, Order, Product, User } from './types';
+import type { AuditLog, CartItem, Category, DailySummary, Order, Product, User } from './types';
 
 const BORDE = [8000, 12000, 15000, 17000, 20000];
-const CATS = ['Todo', 'Tradicionales', 'Especiales', 'Súper Especiales', 'Lasañas', 'Calzones', 'Bebidas'];
+const DEFAULT_CATS = ['Tradicionales', 'Especiales', 'Súper Especiales', 'Lasañas', 'Calzones', 'Bebidas'];
 
 const STATUS_LABELS: Record<string, string> = {
   pending: '🍳 En cocina',
@@ -26,7 +27,11 @@ const STATUS_ACTION: Record<string, string> = {
 };
 
 const cop = (n: number) => '$' + Math.round(n).toLocaleString('es-CO');
-const calcUnit = (p: Product, si: number, b: boolean) => p.sizes[si].price + (b && p.borde ? (BORDE[si] || 0) : 0);
+const calcUnit = (p: Product, si: number, b: boolean) => {
+  const safeIndex = Math.max(0, Math.min(si, p.sizes.length - 1));
+  const base = p.sizes[safeIndex]?.price ?? 0;
+  return base + (b && p.borde ? (BORDE[safeIndex] || 0) : 0);
+};
 const localDateKey = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -41,6 +46,7 @@ type ModalState =
   | { type: 'excel'; summary: DailySummary }
   | { type: 'qr' }
   | { type: 'products' }
+  | { type: 'categories' }
   | { type: 'audit' };
 
 export default function App() {
@@ -78,6 +84,7 @@ export default function App() {
     setMode('mob');
   }, [user]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [summary, setSummary] = useState<DailySummary | null>(null);
   const [cat, setCat] = useState('Todo');
@@ -89,6 +96,7 @@ export default function App() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [editingOrderId, setEditingOrderId] = useState<number | null>(null);
   const [delivery, setDelivery] = useState('Domicilio');
+  const [deliveryFee, setDeliveryFee] = useState('');
   const [pay, setPay] = useState('Efectivo');
   const [client, setClient] = useState('');
   const [addr, setAddr] = useState('');
@@ -101,6 +109,7 @@ export default function App() {
   const [newUserRole, setNewUserRole] = useState('mesero');
   const [newUserAdminPass, setNewUserAdminPass] = useState('');
   const [newUserMsg, setNewUserMsg] = useState('');
+  const [productModalMode, setProductModalMode] = useState<'create' | 'edit'>('edit');
   const [toast, setToast] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -130,10 +139,11 @@ export default function App() {
   const loadAll = async () => {
     try {
       setLoading(true);
-      const [p, o, s] = await Promise.all([api.getProducts(), api.getOrders(), api.getSummary()]);
+      const [p, o, s, c] = await Promise.all([api.getProducts(), api.getOrders(), api.getSummary(), api.getCategories().catch(() => [])]);
       setProducts(p || []);
       setOrders(o || []);
       setSummary(s);
+      setCategories(c || []);
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error cargando datos');
@@ -220,13 +230,24 @@ export default function App() {
     }
   };
 
+  const menuCats = useMemo(() => {
+    const names = categories.length
+      ? categories.map((c) => c.name)
+      : Array.from(new Set([...DEFAULT_CATS, ...products.map((p) => p.cat).filter(Boolean)]));
+    return ['Todo', ...Array.from(new Set(names.filter(Boolean)))];
+  }, [categories, products]);
+
   const filteredProducts = useMemo(() => {
     const q = search.toLowerCase().trim();
-    return (products || []).filter((p) => (cat === 'Todo' || p.cat === cat) && (`${p.name} ${p.desc}`).toLowerCase().includes(q));
+    return (products || [])
+      .filter((p) => (cat === 'Todo' || p.cat === cat) && (`${p.name} ${p.desc}`).toLowerCase().includes(q))
+      .sort((a, b) => Number(a.active === false) - Number(b.active === false));
   }, [products, cat, search]);
 
   const cartTotal = cart.reduce((s, c) => s + c.unit * c.qty, 0);
   const cartCount = cart.reduce((s, c) => s + c.qty, 0);
+  const deliveryFeeNum = delivery === 'Domicilio' ? Math.max(0, Math.round(Number(deliveryFee) || 0)) : 0;
+  const grandTotal = cartTotal + deliveryFeeNum;
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -234,7 +255,12 @@ export default function App() {
   };
 
   const addToCart = (p: Product) => {
-    const si = selSize[p.id] || 0;
+    if (p.active === false) {
+      showToast('⚠️ Este producto está desactivado.');
+      return;
+    }
+    if (!p.sizes.length) return;
+    const si = Math.max(0, Math.min(selSize[p.id] || 0, p.sizes.length - 1));
     const b = !!selBorde[p.id] && !!p.borde;
     const key = `${p.id}-${si}-${b ? 1 : 0}`;
     const size = p.sizes[si]?.name || '';
@@ -259,6 +285,7 @@ export default function App() {
   const startEditOrder = (order: Order) => {
     setEditingOrderId(order.id);
     setDelivery(order.delivery || 'Domicilio');
+    setDeliveryFee(order.delivery_fee ? String(order.delivery_fee) : '');
     setPay(order.pay || 'Efectivo');
     setClient(order.client || '');
     setAddr(order.addr || '');
@@ -281,11 +308,16 @@ export default function App() {
     setClient('');
     setAddr('');
     setDelivery('Domicilio');
+    setDeliveryFee('');
     setPay('Efectivo');
   };
 
   const submitOrder = async (source: string) => {
     if (!cart.length) return;
+    if (delivery === 'Domicilio' && (!deliveryFee.trim() || !Number.isFinite(Number(deliveryFee)) || Number(deliveryFee) < 0)) {
+      showToast('⚠️ Ingresa el valor del domicilio.');
+      return;
+    }
     const now = new Date();
     const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const current = editingOrderId ? orders.find((o) => o.id === editingOrderId) : null;
@@ -294,11 +326,12 @@ export default function App() {
       time,
       source,
       delivery,
+      delivery_fee: deliveryFeeNum,
       client: client.trim() || 'Cliente Mostrador',
       addr: addr.trim(),
       pay,
       status: current?.status || 'pending',
-      total: cartTotal,
+      total: grandTotal,
       items: cart.map((c) => ({
         product_id: c.productId,
         name: c.name,
@@ -322,6 +355,7 @@ export default function App() {
       setCart([]);
       setClient('');
       setAddr('');
+      setDeliveryFee('');
       setEditingOrderId(null);
       setMobSheet(false);
       await loadAll();
@@ -458,7 +492,9 @@ export default function App() {
         <div className="top-actions">
           <span className="btn-top">👤 {user?.username} ({user?.role === 'waiter' ? 'mesero' : user?.role})</span>
           {user?.role === 'admin' && <button className="btn-top" onClick={() => { setNewUserMsg(''); setShowCreateUser(true); }}>➕ Usuario</button>}
-          {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'products' })}>🍕 Productos</button>}
+          {user?.role === 'admin' && <button className="btn-top" onClick={() => { setProductModalMode('create'); setModal({ type: 'products' }); }}>➕ Crear Producto</button>}
+          {user?.role === 'admin' && <button className="btn-top" onClick={() => { setProductModalMode('edit'); setModal({ type: 'products' }); }}>✏️ Editar Productos</button>}
+          {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'categories' })}>📁 Categorías</button>}
           {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'audit' })}>📜 Auditoría</button>}
           <button className="btn-top" onClick={() => setModal({ type: 'qr' })}><span className="dot-live"></span> QR Móvil</button>
           {user?.role === 'admin' && <button className="btn-top excel" onClick={openExcel}>📊 Cierre Caja</button>}
@@ -496,7 +532,7 @@ export default function App() {
         <section className="panel">
           <div className="menu-controls">
             <div className="tabs">
-              {CATS.map((c) => (
+              {menuCats.map((c) => (
                 <button key={c} className={`tab ${cat === c ? 'active' : ''}`} onClick={() => setCat(c)}>{c}</button>
               ))}
             </div>
@@ -528,8 +564,9 @@ export default function App() {
           </div>
           <div className="panel-body"><CartLines cart={cart} onQty={updateQty} /></div>
           <CheckoutBox
-            delivery={delivery} pay={pay} client={client} addr={addr} total={cartTotal} disabled={!cartCount}
-            onDelivery={setDelivery} onPay={setPay} onClient={setClient} onAddr={setAddr}
+            delivery={delivery} pay={pay} client={client} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
+            deliveryFee={deliveryFee}
+            onDelivery={setDelivery} onPay={setPay} onClient={setClient} onAddr={setAddr} onDeliveryFee={setDeliveryFee}
             onSubmit={() => submitOrder('💻 Caja PC')} submitLabel={editingOrderId ? '✏️ Actualizar pedido' : '💾 Guardar pedido'}
             editingOrderId={editingOrderId} onCancelEdit={cancelEditOrder}
           />
@@ -551,7 +588,7 @@ export default function App() {
             <>
               <div className="menu-controls" style={{ padding: '8px 10px' }}>
                 <div className="tabs">
-                  {CATS.map((c) => (
+                  {menuCats.map((c) => (
                     <button key={c} className={`tab ${cat === c ? 'active' : ''}`} onClick={() => setCat(c)}>{c}</button>
                   ))}
                 </div>
@@ -586,8 +623,9 @@ export default function App() {
                   </div>
                   <div style={{ maxHeight: 170, overflowY: 'auto' }}><CartLines cart={cart} onQty={updateQty} /></div>
                   <CheckoutBox
-                    delivery={delivery} pay={pay} client={client} addr={addr} total={cartTotal} disabled={!cartCount}
-                    onDelivery={setDelivery} onPay={setPay} onClient={setClient} onAddr={setAddr}
+                    delivery={delivery} pay={pay} client={client} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
+                    deliveryFee={deliveryFee}
+                    onDelivery={setDelivery} onPay={setPay} onClient={setClient} onAddr={setAddr} onDeliveryFee={setDeliveryFee}
                     onSubmit={() => submitOrder('📱 Celular')} submitLabel={editingOrderId ? '✏️ Actualizar pedido' : '🚀 Enviar Pedido a Caja'}
                     editingOrderId={editingOrderId} onCancelEdit={cancelEditOrder}
                   />
@@ -631,9 +669,10 @@ export default function App() {
         <div className="modal-veil open" onClick={(e) => { if (e.target === e.currentTarget) setModal({ type: 'none' }); }}>
           <div className="modal-box">
             {modal.type === 'ticket' && <TicketModal order={modal.order} onClose={() => setModal({ type: 'none' })} />}
-            {modal.type === 'excel' && <ExcelModal summary={modal.summary} ordersCount={(orders || []).length} onClose={() => setModal({ type: 'none' })} />}
+            {modal.type === 'excel' && <ExcelModal summary={modal.summary} orders={orders || []} onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'qr' && <QrModal onClose={() => setModal({ type: 'none' })} />}
-            {modal.type === 'products' && <ProductsModal products={products} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
+            {modal.type === 'products' && <ProductsModal products={products} categories={categories} mode={productModalMode} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
+            {modal.type === 'categories' && <CategoriesModal categories={categories} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
             {modal.type === 'audit' && <AuditModal onClose={() => setModal({ type: 'none' })} />}
           </div>
         </div>
@@ -686,30 +725,32 @@ function ProductCard({ product: p, sizeIdx, borde, onSize, onBorde, onAdd }: {
   const si = Math.min(sizeIdx, p.sizes.length - 1);
   const b = borde && !!p.borde;
   const price = calcUnit(p, si, b);
+  const inactive = p.active === false;
   return (
-    <article className={`p-card ${p.cat.includes('Súper') ? 'hot' : ''}`}>
+    <article className={`p-card ${p.cat.includes('Súper') ? 'hot' : ''} ${inactive ? 'inactive' : ''}`}>
       <div className="p-top">
         <div className="p-emoji">{p.emoji}</div>
         <div>
           <h4 className="p-name">{p.name}</h4>
           {p.tag ? <span className="p-tag">{p.tag}</span> : null}
+          {inactive && <div><span className="p-badge-off">DESACTIVADO</span></div>}
         </div>
       </div>
       <p className="p-desc">{p.desc}</p>
       <div className="sizes">
         {p.sizes.map((s, idx) => (
-          <button key={s.name + idx} className={`sz ${idx === si ? 'active' : ''}`} onClick={() => onSize(idx)}>{s.name}</button>
+          <button key={s.name + idx} className={`sz ${idx === si ? 'active' : ''}`} onClick={() => onSize(idx)} disabled={inactive}>{s.name}</button>
         ))}
       </div>
       {!!p.borde && (
-        <button className={`bord-btn ${b ? 'active' : ''}`} onClick={onBorde}>
+        <button className={`bord-btn ${b ? 'active' : ''}`} onClick={onBorde} disabled={inactive}>
           {b ? '✓ ' : ''}Borde de queso +{cop(BORDE[si] || 0)}
         </button>
       )}
       <div className="p-buy">
         <span className="p-price">{cop(price)}</span>
-        <button className={`btn-add ${ok ? 'ok' : ''}`} onClick={() => { onAdd(); setOk(true); setTimeout(() => setOk(false), 500); }}>
-          {ok ? '✓' : 'Agregar'}
+        <button className={`btn-add ${ok ? 'ok' : ''}`} disabled={inactive} onClick={() => { if (inactive) return; onAdd(); setOk(true); setTimeout(() => setOk(false), 500); }}>
+          {inactive ? 'No disponible' : (ok ? '✓' : 'Agregar')}
         </button>
       </div>
     </article>
@@ -739,11 +780,12 @@ function CartLines({ cart, onQty }: { cart: CartItem[]; onQty: (key: string, del
 
 function CheckoutBox(props: {
   delivery: string; pay: string; client: string; addr: string; total: number; disabled: boolean;
-  onDelivery: (v: string) => void; onPay: (v: string) => void; onClient: (v: string) => void; onAddr: (v: string) => void;
+  deliveryFee: string;
+  onDelivery: (v: string) => void; onPay: (v: string) => void; onClient: (v: string) => void; onAddr: (v: string) => void; onDeliveryFee: (v: string) => void;
   onSubmit: () => void; submitLabel: string;
   editingOrderId?: number | null; onCancelEdit?: () => void;
 }) {
-  const { delivery, pay, client, addr, total, disabled, onDelivery, onPay, onClient, onAddr, onSubmit, submitLabel, editingOrderId, onCancelEdit } = props;
+  const { delivery, pay, client, addr, total, disabled, deliveryFee, onDelivery, onPay, onClient, onAddr, onDeliveryFee, onSubmit, submitLabel, editingOrderId, onCancelEdit } = props;
   return (
     <div className="checkout-box">
       {editingOrderId ? (
@@ -761,6 +803,22 @@ function CheckoutBox(props: {
       </div>
       <input className="field" placeholder="Nombre cliente / # Mesa" value={client} onChange={(e) => onClient(e.target.value)} />
       <input className="field" placeholder={delivery === 'Mesa' ? 'Nota' : delivery === 'Recoger' ? 'Nota (opcional)' : 'Dirección o barrio'} value={addr} onChange={(e) => onAddr(e.target.value)} />
+      {delivery === 'Domicilio' && (
+        <div>
+          <input
+            className="field"
+            type="number"
+            min={0}
+            placeholder="Valor del domicilio (obligatorio)"
+            value={deliveryFee}
+            onChange={(e) => onDeliveryFee(e.target.value)}
+            required
+          />
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
+            Ingresa el valor del domicilio según distancia/pueblo/hora.
+          </div>
+        </div>
+      )}
       <div className="seg-group">
         {['Efectivo', 'Transferencia', 'Tarjeta'].map((v) => (
           <button key={v} className={`seg-btn pay ${pay === v ? 'active' : ''}`} onClick={() => onPay(v)}>
@@ -768,6 +826,12 @@ function CheckoutBox(props: {
           </button>
         ))}
       </div>
+      {delivery === 'Domicilio' && (
+        <div className="total-row" style={{ fontSize: 13, color: 'var(--muted)' }}>
+          <span>Domicilio</span>
+          <span>{cop(Math.max(0, Math.round(Number(deliveryFee) || 0)))}</span>
+        </div>
+      )}
       <div className="total-row">
         <span>TOTAL</span>
         <span className="big-num">{cop(total)}</span>
@@ -786,6 +850,7 @@ function OrderCard({ order: o, onTicket, onToggle, onEdit, onDelete, showUser }:
         <span className="src-badge">{o.source} · {o.time}</span>
       </div>
       <div className="order-meta">{o.delivery} · {o.client} {o.addr ? `(${o.addr})` : ''}</div>
+      {o.delivery === 'Domicilio' && o.delivery_fee ? <div className="order-meta">🛵 Domicilio: {cop(o.delivery_fee)}</div> : null}
       {showUser && o.user_name ? <div className="order-meta">👤 Mesero: {o.user_name}</div> : null}
       <div className="order-items">
         {(o.items || []).map((i, idx) => (
@@ -833,6 +898,7 @@ function TicketModal({ order: o, onClose }: { order: Order; onClose: () => void 
         <div><b>Pago:</b> ${o.pay}</div>
         <hr/>
         ${itemsHtml}
+        ${o.delivery === 'Domicilio' && o.delivery_fee ? `<hr/><div class="row"><span>Domicilio</span><span>${cop(o.delivery_fee)}</span></div>` : ''}
         <hr/>
         <div class="row" style="font-size:15px"><b>TOTAL</b><b>${cop(o.total)}</b></div>
         <hr/>
@@ -863,6 +929,12 @@ function TicketModal({ order: o, onClose }: { order: Order; onClose: () => void 
             {i.borde ? <div>  + Borde de queso</div> : null}
           </div>
         ))}
+        {o.delivery === 'Domicilio' && o.delivery_fee ? (
+          <>
+            <hr />
+            <div className="row"><span>Domicilio</span><span>{cop(o.delivery_fee)}</span></div>
+          </>
+        ) : null}
         <hr />
         <div className="row" style={{ fontSize: 15 }}><b>TOTAL</b><b>{cop(o.total)}</b></div>
         <hr />
@@ -876,11 +948,17 @@ function TicketModal({ order: o, onClose }: { order: Order; onClose: () => void 
   );
 }
 
-function ExcelModal({ summary, ordersCount, onClose }: { summary: DailySummary; ordersCount: number; onClose: () => void }) {
+function ExcelModal({ summary, orders, onClose }: { summary: DailySummary; orders: Order[]; onClose: () => void }) {
   const sums = summary.by_payment || {};
-  const grand = summary.total_sales || 0;
+  const salesTotal = summary.total_sales || 0;
+  const deliveryTotal = summary.total_delivery || 0;
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
+
+  const day = summary.date || localDateKey();
+  const dayDeliveries = (orders || [])
+    .filter((o) => (o.created_at || '').startsWith(day) && o.delivery === 'Domicilio' && (o.delivery_fee || 0) > 0)
+    .sort((a, b) => a.id - b.id);
 
   const handleExport = async () => {
     setExporting(true);
@@ -898,17 +976,40 @@ function ExcelModal({ summary, ordersCount, onClose }: { summary: DailySummary; 
     <>
       <h3>📊 Cierre de Caja Diario</h3>
       <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: -6 }}>
-        Fecha: <b>{summary.date || localDateKey()}</b>
+        Fecha: <b>{day}</b>
       </p>
       <table className="excel-table">
         <tbody>
-          <tr><th>Método de Pago</th><th>Total Recaudado</th></tr>
+          <tr><th>Método de Pago (ventas)</th><th>Total Recaudado</th></tr>
           <tr><td>💵 Efectivo</td><td>{cop(sums['Efectivo'] || 0)}</td></tr>
           <tr><td>📲 Transferencia</td><td>{cop(sums['Transferencia'] || 0)}</td></tr>
           <tr><td>💳 Tarjeta</td><td>{cop(sums['Tarjeta'] || 0)}</td></tr>
-          <tr><th>TOTAL DEL DÍA ({summary.total_orders || ordersCount} pedidos)</th><th>{cop(grand)}</th></tr>
+          <tr><th>TOTAL VENTAS (sin domicilio) ({summary.total_orders || 0} pedidos)</th><th>{cop(salesTotal)}</th></tr>
         </tbody>
       </table>
+
+      <h4 style={{ margin: '10px 0 6px' }}>🛵 Domicilios del día (separados)</h4>
+      {dayDeliveries.length ? (
+        <table className="excel-table">
+          <tbody>
+            <tr><th>Pedido</th><th>Cliente</th><th>Valor domicilio</th></tr>
+            {dayDeliveries.map((o) => (
+              <tr key={o.id}>
+                <td>#{String(o.id).padStart(4, '0')}</td>
+                <td>{o.client || '—'}</td>
+                <td>{cop(o.delivery_fee || 0)}</td>
+              </tr>
+            ))}
+            <tr><th colSpan={2}>TOTAL DOMICILIOS</th><th>{cop(deliveryTotal)}</th></tr>
+          </tbody>
+        </table>
+      ) : (
+        <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 0 }}>No hubo domicilios cobrados este día.</p>
+      )}
+
+      <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: -2 }}>
+        * Los domicilios se muestran aparte y no se suman a la ganancia del día.
+      </p>
       {exportError && <div className="login-error">{exportError}</div>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         <button className="btn-xs ok" onClick={handleExport} disabled={exporting}>
@@ -920,51 +1021,148 @@ function ExcelModal({ summary, ordersCount, onClose }: { summary: DailySummary; 
   );
 }
 
-function ProductsModal({ products, onClose, onSaved }: { products: Product[]; onClose: () => void; onSaved: () => Promise<void> }) {
+type ProductFormState = {
+  id: string;
+  cat: string;
+  name: string;
+  desc: string;
+  emoji: string;
+  tag: string;
+  borde: boolean;
+  active: boolean;
+  sizes: { name: string; price: string }[];
+};
+
+const PIZZA_CATS = ['Tradicionales', 'Especiales', 'Súper Especiales'] as const;
+const isPizzaCat = (cat: string) => (PIZZA_CATS as readonly string[]).includes(cat);
+
+const emptyProductForm = (): ProductFormState => ({
+  id: '',
+  cat: 'Tradicionales',
+  name: '',
+  desc: '',
+  emoji: '🍕',
+  tag: '',
+  borde: true,
+  active: true,
+  sizes: [{ name: 'P', price: '' }],
+});
+
+function productToForm(p: Product): ProductFormState {
+  return {
+    id: p.id,
+    cat: p.cat || '',
+    name: p.name || '',
+    desc: p.desc || '',
+    emoji: p.emoji || '🍕',
+    tag: p.tag || '',
+    borde: !!p.borde,
+    active: p.active !== false,
+    sizes: (p.sizes || []).map((s) => ({ name: s.name, price: String(s.price) })),
+  };
+}
+
+function ProductsModal({ products, categories, mode, onClose, onSaved }: { products: Product[]; categories: Category[]; mode: 'create' | 'edit'; onClose: () => void; onSaved: () => Promise<void> }) {
   const [selectedId, setSelectedId] = useState(products[0]?.id || '');
-  const product = products.find((p) => p.id === selectedId);
-  const [name, setName] = useState('');
-  const [active, setActive] = useState(true);
-  const [prices, setPrices] = useState<string[]>([]);
+  const selected = products.find((p) => p.id === selectedId);
+  const [form, setForm] = useState<ProductFormState>(mode === 'create' ? emptyProductForm() : (selected ? productToForm(selected) : emptyProductForm()));
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<{ title: string; text: string; confirmLabel: string; onConfirm: () => void } | null>(null);
 
   useEffect(() => {
-    if (!product) return;
-    setName(product.name);
-    setActive(product.active !== false);
-    setPrices(product.sizes.map((s) => String(s.price)));
-    setMessage('');
-  }, [selectedId, products]);
+    if (mode === 'create') {
+      setForm(emptyProductForm());
+      setMessage('');
+      return;
+    }
+    if (selected) {
+      setForm(productToForm(selected));
+      setMessage('');
+    }
+  }, [mode, selectedId]);
 
-  if (!products.length) {
-    return (
-      <>
-        <h3>🍕 Productos</h3>
-        <p style={{ color: 'var(--muted)' }}>No hay productos cargados.</p>
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button className="btn-xs" onClick={onClose}>Cerrar</button>
-        </div>
-      </>
-    );
-  }
+  useEffect(() => {
+    if (mode === 'edit' && !selected && products.length) {
+      setSelectedId(products[0].id);
+    }
+  }, [mode, selected, products]);
 
-  const save = async () => {
-    if (!product) return;
+  const setField = <K extends keyof ProductFormState>(key: K, value: ProductFormState[K]) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const setSize = (index: number, key: 'name' | 'price', value: string) => {
+    setForm((prev) => ({
+      ...prev,
+      sizes: prev.sizes.map((s, i) => (i === index ? { ...s, [key]: value } : s)),
+    }));
+  };
+
+  const addSize = () => setForm((prev) => ({ ...prev, sizes: [...prev.sizes, { name: '', price: '' }] }));
+  const removeSize = (index: number) => setForm((prev) => ({ ...prev, sizes: prev.sizes.filter((_, i) => i !== index) }));
+
+  const slugify = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40);
+
+  const buildPayload = (): Product | null => {
+    const name = form.name.trim();
+    const cat = form.cat.trim();
+    const generatedId = `${slugify(name) || 'producto'}-${Date.now().toString().slice(-5)}`;
+    const id = mode === 'create' ? generatedId : form.id.trim();
+    if (!name) { setMessage('El nombre es requerido.'); return null; }
+    if (!name) { setMessage('El nombre es requerido.'); return null; }
+    if (!cat) { setMessage('La categoría es requerida.'); return null; }
+    if (!form.sizes.length) { setMessage('Agrega al menos un tamaño/precio.'); return null; }
+
+    const sizes: Product['sizes'] = [];
+    for (const s of form.sizes) {
+      const sizeName = s.name.trim();
+      const price = Number(s.price);
+      if (!sizeName) { setMessage('Cada tamaño debe tener nombre.'); return null; }
+      if (s.price.trim() === '' || !Number.isFinite(price) || price < 0) {
+        setMessage(`Precio inválido para el tamaño "${sizeName}".`);
+        return null;
+      }
+      sizes.push({ name: sizeName, price: Math.round(price) });
+    }
+
+    return {
+      id: mode === 'create' ? id : (selected?.id || id),
+      cat,
+      name,
+      desc: form.desc.trim(),
+      emoji: form.emoji.trim() || '🍕',
+      tag: form.tag.trim(),
+      borde: (form.borde && isPizzaCat(cat)) ? 1 : 0,
+      active: form.active,
+      sizes,
+    };
+  };
+
+  const runSave = async (payload: Product) => {
     setSaving(true);
-    setMessage('');
     try {
-      await api.updateProduct({
-        ...product,
-        name: name.trim(),
-        active,
-        sizes: product.sizes.map((size, index) => ({
-          ...size,
-          price: Number(prices[index]) || 0,
-        })),
-      });
-      await onSaved();
-      setMessage('✅ Producto actualizado');
+      if (mode === 'create') {
+        const created = await api.createProduct(payload);
+        await onSaved();
+        setSelectedId(created.id);
+        setForm(emptyProductForm());
+        setMessage(`✅ Producto "${created.name}" creado`);
+      } else {
+        const updated = await api.updateProduct(payload);
+        await onSaved();
+        setSelectedId(updated.id);
+        setForm(productToForm(updated));
+        setMessage('✅ Producto actualizado');
+      }
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'No se pudo guardar');
     } finally {
@@ -972,48 +1170,257 @@ function ProductsModal({ products, onClose, onSaved }: { products: Product[]; on
     }
   };
 
+  const save = () => {
+    setMessage('');
+    const payload = buildPayload();
+    if (!payload) return;
+    setConfirmAction({
+      title: mode === 'create' ? 'Confirmar creación' : 'Confirmar edición',
+      text: mode === 'create'
+        ? `¿Deseas crear el producto "${payload.name}" en la categoría "${payload.cat}"?`
+        : `¿Deseas guardar los cambios del producto "${payload.name}"?`,
+      confirmLabel: mode === 'create' ? 'Sí, crear' : 'Sí, guardar',
+      onConfirm: () => { setConfirmAction(null); void runSave(payload); },
+    });
+  };
+
+  const deactivate = () => {
+    if (!selected) return;
+    setConfirmAction({
+      title: 'Confirmar desactivación',
+      text: `¿Deseas desactivar "${selected.name}"? Ya no aparecerá para venta en el POS.`,
+      confirmLabel: 'Sí, desactivar',
+      onConfirm: () => {
+        setConfirmAction(null);
+        void (async () => {
+          setSaving(true);
+          setMessage('');
+          try {
+            await api.deactivateProduct(selected.id);
+            await onSaved();
+            setMessage('✅ Producto desactivado');
+            setForm((prev) => ({ ...prev, active: false }));
+          } catch (e) {
+            setMessage(e instanceof Error ? e.message : 'No se pudo desactivar');
+          } finally {
+            setSaving(false);
+          }
+        })();
+      },
+    });
+  };
+
+  const cats = Array.from(new Set([
+    ...categories.map((c) => c.name).filter(Boolean),
+    ...products.map((p) => p.cat).filter(Boolean),
+    'Tradicionales', 'Especiales', 'Súper Especiales', 'Lasañas', 'Calzones', 'Bebidas',
+  ]));
+
+  if (mode === 'edit' && !products.length) {
+    return (
+      <>
+        <h3>🍕 Editar producto</h3>
+        <p style={{ color: 'var(--muted)' }}>No hay productos cargados para editar.</p>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button className="btn-xs" onClick={onClose}>Cerrar</button>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
-      <h3>🍕 Editar producto</h3>
+      <h3>{mode === 'create' ? '➕ Crear producto' : '🍕 Editar producto'}</h3>
       <div className="login-form">
+        {mode === 'edit' && (
+          <div>
+            <label>Producto</label>
+            <select className="field" value={selectedId} onChange={(e) => setSelectedId(e.target.value)} style={selected?.active === false ? { borderColor: '#b85c5c', background: '#3a2a2a', color: '#f2c7c7' } : undefined}>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>{p.active === false ? '⛔ [DESACTIVADO] ' : '✅ '}{p.cat} · {p.name}</option>
+              ))}
+            </select>
+            {selected && (
+              <div style={{ marginTop: 6, fontSize: 12, fontWeight: 700, color: selected.active === false ? '#f2a6a6' : '#8fd19a' }}>
+                {selected.active === false ? '● Producto desactivado (no se muestra para venta)' : '● Producto activo (visible en POS)'}
+              </div>
+            )}
+          </div>
+        )}
+
         <div>
-          <label>Producto</label>
-          <select className="field" value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
-            {products.map((p) => (
-              <option key={p.id} value={p.id}>{p.cat} · {p.name}</option>
-            ))}
+          <label>Categoría</label>
+          <select className="field" value={form.cat} onChange={(e) => {
+            const nextCat = e.target.value;
+            setForm((prev) => ({ ...prev, cat: nextCat, borde: isPizzaCat(nextCat) ? prev.borde : false }));
+          }}>
+            {cats.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
         <div>
           <label>Nombre</label>
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="field" value={form.name} onChange={(e) => setField('name', e.target.value)} />
         </div>
-        <div className="product-prices">
-          {product?.sizes.map((size, index) => (
-            <div key={size.name + index}>
-              <label>{size.name}</label>
-              <input
-                className="field"
-                type="number"
-                min={0}
-                value={prices[index] ?? ''}
-                onChange={(e) => setPrices((prev) => prev.map((value, i) => (i === index ? e.target.value : value)))}
+        <div>
+          <label>Descripción</label>
+          <input className="field" value={form.desc} onChange={(e) => setField('desc', e.target.value)} />
+        </div>
+        <div>
+          <label>Emoji</label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6, flexWrap: 'wrap' }}>
+            <div style={{ fontSize: 28, lineHeight: 1, minWidth: 40, textAlign: 'center' }}>{form.emoji || '🍕'}</div>
+            <button type="button" className="btn-xs" onClick={() => setShowEmojiPicker((v) => !v)}>
+              {showEmojiPicker ? 'Cerrar emojis' : 'Elegir emoji'}
+            </button>
+          </div>
+          {showEmojiPicker && (
+            <div style={{ marginTop: 8, maxWidth: '100%', overflow: 'auto' }}>
+              <EmojiPicker
+                onEmojiClick={(emojiData) => { setField('emoji', emojiData.emoji); setShowEmojiPicker(false); }}
+                width="100%"
+                height={320}
+                searchPlaceholder="Buscar emoji..."
+                previewConfig={{ showPreview: false }}
+                categories={[
+                  { category: Categories.FOOD_DRINK, name: 'Comida y bebida' },
+                ]}
               />
             </div>
-          ))}
+          )}
         </div>
+        <div>
+          <label>Tag</label>
+          <input className="field" value={form.tag} onChange={(e) => setField('tag', e.target.value)} placeholder="ej: Especial" />
+        </div>
+
+        <div>
+          <label>Tamaños / precios</label>
+          <div className="product-prices">
+            {form.sizes.map((size, index) => (
+              <div key={index} style={{ display: 'grid', gap: 6 }}>
+                <input className="field" placeholder="Tamaño (ej: M)" value={size.name} onChange={(e) => setSize(index, 'name', e.target.value)} />
+                <input className="field" type="number" min={0} placeholder="Precio" value={size.price} onChange={(e) => setSize(index, 'price', e.target.value)} />
+                {form.sizes.length > 1 && <button className="btn-xs" type="button" onClick={() => removeSize(index)}>Quitar</button>}
+              </div>
+            ))}
+          </div>
+          <button className="btn-xs" type="button" style={{ marginTop: 8 }} onClick={addSize}>+ Tamaño</button>
+        </div>
+
+        {isPizzaCat(form.cat) ? (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input type="checkbox" checked={form.borde} onChange={(e) => setField('borde', e.target.checked)} />
+            Permite borde de queso
+          </label>
+        ) : (
+          <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+            El borde de queso solo aplica para pizzas (Tradicionales, Especiales, Súper Especiales).
+          </div>
+        )}
         <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-          Producto activo
+          <input type="checkbox" checked={form.active} onChange={(e) => setField('active', e.target.checked)} />
+          Producto activo (visible en POS)
         </label>
+
         {message && <div className={message.startsWith('✅') ? 'login-error ok' : 'login-error'}>{message}</div>}
       </div>
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-        <button className="btn-xs" onClick={onClose}>Cerrar</button>
-        <button className="btn-xs ok" onClick={save} disabled={saving || !name.trim()}>
-          {saving ? 'Guardando...' : '💾 Guardar cambios'}
-        </button>
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <div>
+          {mode === 'edit' && selected && selected.active !== false && (
+            <button className="btn-xs" onClick={deactivate} disabled={saving} style={{ background: '#7a2a1b' }}>Desactivar</button>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn-xs" onClick={onClose}>Cerrar</button>
+          <button className="btn-xs ok" onClick={save} disabled={saving || !form.name.trim()}>
+            {saving ? 'Guardando...' : (mode === 'create' ? '➕ Crear producto' : '💾 Guardar cambios')}
+          </button>
+        </div>
       </div>
+
+      {confirmAction && (
+        <div className="confirm-overlay" role="dialog" aria-modal="true">
+          <div className="confirm-box">
+            <h4>{confirmAction.title}</h4>
+            <p>{confirmAction.text}</p>
+            <div className="confirm-actions">
+              <button className="btn-xs" onClick={() => setConfirmAction(null)} disabled={saving}>Cancelar</button>
+              <button className="btn-xs ok" onClick={confirmAction.onConfirm} disabled={saving}>{confirmAction.confirmLabel}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function CategoriesModal({ categories, onClose, onSaved }: { categories: Category[]; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [name, setName] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [confirmCreate, setConfirmCreate] = useState<string | null>(null);
+
+  const runCreate = async (trimmed: string) => {
+    setSaving(true);
+    setMessage('');
+    try {
+      await api.createCategory(trimmed);
+      setName('');
+      setMessage(`✅ Categoría "${trimmed}" creada`);
+      await onSaved();
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'No se pudo crear la categoría');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const create = () => {
+    const trimmed = name.trim();
+    if (!trimmed) { setMessage('Escribe el nombre de la categoría.'); return; }
+    setConfirmCreate(trimmed);
+  };
+
+  return (
+    <>
+      <h3>📁 Categorías</h3>
+      <div className="login-form">
+        <div>
+          <label>Nueva categoría</label>
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej: Hamburguesas" maxLength={40} />
+        </div>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button className="btn-xs ok" onClick={create} disabled={saving || !name.trim()}>
+            {saving ? 'Guardando...' : '➕ Crear categoría'}
+          </button>
+        </div>
+        {message && <div className={message.startsWith('✅') ? 'login-error ok' : 'login-error'}>{message}</div>}
+
+        <div>
+          <label>Categorías existentes</label>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+            {categories.length ? categories.map((c) => (
+              <span key={c.id} className="status-pill status-ready" style={{ fontSize: 12 }}>{c.name}</span>
+            )) : <span style={{ color: 'var(--muted)', fontSize: 13 }}>No hay categorías.</span>}
+          </div>
+        </div>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+        <button className="btn-xs" onClick={onClose}>Cerrar</button>
+      </div>
+
+      {confirmCreate && (
+        <div className="confirm-overlay" role="dialog" aria-modal="true">
+          <div className="confirm-box">
+            <h4>Confirmar creación</h4>
+            <p>¿Deseas crear la categoría "{confirmCreate}"?</p>
+            <div className="confirm-actions">
+              <button className="btn-xs" onClick={() => setConfirmCreate(null)} disabled={saving}>Cancelar</button>
+              <button className="btn-xs ok" onClick={() => { const v = confirmCreate; setConfirmCreate(null); void runCreate(v); }} disabled={saving}>Sí, crear</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import type { AuditLog, DailySummary, Order, OrderItem, Product, User } from './types';
+import type { AuditLog, Category, DailySummary, Order, OrderItem, Product, User } from './types';
 
 const TOKEN_KEY = 'mp_token';
 
@@ -50,6 +50,8 @@ const todayKey = () => {
 
 export const api = {
   getProducts: () => request<Product[]>('/api/products'),
+  getCategories: () => request<Category[]>('/api/categories'),
+  createCategory: (name: string) => request<Category>('/api/categories', { method: 'POST', body: JSON.stringify({ name }) }),
   getOrders: () => request<Order[]>('/api/orders'),
   createOrder: (order: Partial<Order> & { items: OrderItem[] }) =>
     request<Order>('/api/orders', { method: 'POST', body: JSON.stringify(order) }),
@@ -79,6 +81,11 @@ export const api = {
   }) => request<User>('/api/users', { method: 'POST', body: JSON.stringify(payload) }),
   getNetwork: () => request<{ ip: string; url: string }>('/api/network'),
   getAudit: () => request<AuditLog[]>('/api/audit'),
+  createProduct: (product: Product) =>
+    request<Product>('/api/products', {
+      method: 'POST',
+      body: JSON.stringify(product),
+    }),
   updateProduct: (product: Product) =>
     request<Product>(`/api/productos/editar/${encodeURIComponent(product.id)}`, {
       method: 'PUT',
