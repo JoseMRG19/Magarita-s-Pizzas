@@ -125,7 +125,11 @@ func TestOrderLifecycleAndSummary(t *testing.T) {
 		t.Fatalf("GetOrderByID inesperado: %+v", byID)
 	}
 
-	today := time.Now().Format("2006-01-02")
+	now := time.Now()
+	if now.Hour() < 12 {
+		now = now.AddDate(0, 0, -1)
+	}
+	today := now.Format("2006-01-02")
 	summary, err := repo.GetDailySummary(today)
 	if err != nil {
 		t.Fatalf("GetDailySummary: %v", err)

@@ -44,6 +44,7 @@ type Order struct {
 	Delivery    string      `json:"delivery"`
 	DeliveryFee float64     `json:"delivery_fee"`
 	Client      string      `json:"client"`
+	Phone       string      `json:"phone"`
 	Addr        string      `json:"addr"`
 	Pay         string      `json:"pay"`
 	Status      string      `json:"status"`
@@ -95,10 +96,12 @@ type Repository interface {
 	// Categorías
 	GetCategories() ([]Category, error)
 	CreateCategory(name string) (Category, error)
+	DeleteCategory(id int) error
 	SeedCategories(names []string) error
 
 	// Pedidos
 	GetOrders() ([]Order, error)
+	GetOrdersByOperationalDay(date string) ([]Order, error)
 	GetOrderByID(id int) (Order, error)
 	CreateOrder(order Order) (Order, error)
 	UpdateOrder(order Order) (Order, error)

@@ -70,6 +70,7 @@ func (s *Server) RegisterRoutes() {
 	// Categorías
 	s.mux.HandleFunc("GET /api/categories", s.auth(s.handleCategories))
 	s.mux.HandleFunc("POST /api/categories", s.admin(s.handleCreateCategory))
+	s.mux.HandleFunc("DELETE /api/categories/{id}", s.admin(s.handleDeleteCategory))
 
 	// Pedidos
 	s.mux.HandleFunc("GET /api/orders", s.auth(s.handleListOrders))
@@ -596,6 +597,24 @@ func (s *Server) handleCreateCategory(w http.ResponseWriter, r *http.Request, ad
 	writeJSON(w, http.StatusCreated, category)
 }
 
+func (s *Server) handleDeleteCategory(w http.ResponseWriter, r *http.Request, admin domain.User) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil || id <= 0 {
+		http.Error(w, "id inválido", http.StatusBadRequest)
+		return
+	}
+	if err := s.useCase.DeleteCategory(id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			http.Error(w, "categoría no encontrada", http.StatusNotFound)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.audit(admin.ID, "category.delete", fmt.Sprintf("Categoría #%d eliminada", id))
+	writeJSON(w, http.StatusOK, map[string]bool{"success": true})
+}
+
 // --- Pedidos ---
 
 func validStatus(status string) bool {
@@ -647,8 +666,54 @@ func normalizeItems(items []domain.OrderItem) (float64, error) {
 	return math.Round(total*100) / 100, nil
 }
 
-func (s *Server) handleListOrders(w http.ResponseWriter, r *http.Request, _ domain.User) {
-	orders, err := s.useCase.GetOrders()
+func operationalDay(date time.Time) string {
+	// Día operativo: inicia a las 12:00 pm.
+	if date.Hour() < 12 {
+		date = date.AddDate(0, 0, -1)
+	}
+	return date.Format("2006-01-02")
+}
+
+func operationalDayFromCreatedAt(createdAt string) string {
+	t, err := time.Parse("2006-01-02 15:04:05", strings.TrimSpace(createdAt))
+	if err != nil {
+		if len(createdAt) >= 10 {
+			return createdAt[:10]
+		}
+		return ""
+	}
+	return operationalDay(t)
+}
+
+func orderOperationalDayExpr() string {
+	return `CASE WHEN substr(COALESCE(created_at,''),12,8) >= '12:00:00'
+		THEN substr(COALESCE(created_at,''),1,10)
+		ELSE date(substr(COALESCE(created_at,''),1,10), '-1 day') END`
+}
+
+func (s *Server) handleListOrders(w http.ResponseWriter, r *http.Request, user domain.User) {
+	date := strings.TrimSpace(r.URL.Query().Get("date"))
+	all := r.URL.Query().Get("all") == "1" && user.Role == "admin"
+
+	var (
+		orders []domain.Order
+		err    error
+	)
+	if all {
+		orders, err = s.useCase.GetOrders()
+	} else {
+		if date == "" {
+			date = operationalDay(time.Now())
+		} else {
+			parsed, parseErr := time.Parse("2006-01-02", date)
+			if parseErr != nil {
+				http.Error(w, "fecha inválida, usa formato YYYY-MM-DD", http.StatusBadRequest)
+				return
+			}
+			date = parsed.Format("2006-01-02")
+		}
+		orders, err = s.useCase.GetOrdersByOperationalDay(date)
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -672,6 +737,7 @@ func (s *Server) handleCreateOrder(w http.ResponseWriter, r *http.Request, user 
 	order.Delivery = strings.TrimSpace(order.Delivery)
 	order.Pay = strings.TrimSpace(order.Pay)
 	order.Client = strings.TrimSpace(order.Client)
+	order.Phone = strings.TrimSpace(order.Phone)
 	order.Source = strings.TrimSpace(order.Source)
 	order.Addr = strings.TrimSpace(order.Addr)
 	if order.Delivery == "" {
@@ -752,10 +818,13 @@ func (s *Server) handleUpdateOrder(w http.ResponseWriter, r *http.Request, user 
 	if order.Delivery == "" {
 		order.Delivery = existing.Delivery
 	}
-	if strings.TrimSpace(order.Client) == "" {
+	order.Client = strings.TrimSpace(order.Client)
+	if order.Client == "" {
 		order.Client = existing.Client
 	}
-	if strings.TrimSpace(order.Pay) == "" {
+	order.Phone = strings.TrimSpace(order.Phone)
+	order.Pay = strings.TrimSpace(order.Pay)
+	if order.Pay == "" {
 		order.Pay = existing.Pay
 	}
 	order.Addr = strings.TrimSpace(order.Addr)
@@ -873,7 +942,7 @@ func (s *Server) handleOrderEnCocina(w http.ResponseWriter, r *http.Request, use
 
 func parseDate(raw string) (string, error) {
 	if strings.TrimSpace(raw) == "" {
-		return time.Now().Format("2006-01-02"), nil
+		return operationalDay(time.Now()), nil
 	}
 	parsed, err := time.Parse("2006-01-02", raw)
 	if err != nil {
@@ -918,7 +987,7 @@ func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request, admin d
 	deliveryTotal := 0.0
 	count := 0
 	for _, order := range orders {
-		if !strings.HasPrefix(order.CreatedAt, date) {
+		if operationalDayFromCreatedAt(order.CreatedAt) != date {
 			continue
 		}
 		products := order.Total - order.DeliveryFee
@@ -973,6 +1042,9 @@ func (s *Server) handlePrintTicket(w http.ResponseWriter, r *http.Request, _ dom
 	b.WriteString("--------------------------------\n")
 	fmt.Fprintf(&b, "Entrega: %s\n", order.Delivery)
 	fmt.Fprintf(&b, "Cliente: %s\n", order.Client)
+	if order.Phone != "" {
+		fmt.Fprintf(&b, "Tel: %s\n", order.Phone)
+	}
 	if order.Addr != "" {
 		fmt.Fprintf(&b, "Dir/Nota: %s\n", order.Addr)
 	}

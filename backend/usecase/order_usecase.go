@@ -44,6 +44,10 @@ func (uc *OrderUseCase) CreateCategory(name string) (domain.Category, error) {
 	return uc.repo.CreateCategory(name)
 }
 
+func (uc *OrderUseCase) DeleteCategory(id int) error {
+	return uc.repo.DeleteCategory(id)
+}
+
 func (uc *OrderUseCase) SeedCategories(names []string) error {
 	return uc.repo.SeedCategories(names)
 }
@@ -52,6 +56,10 @@ func (uc *OrderUseCase) SeedCategories(names []string) error {
 
 func (uc *OrderUseCase) GetOrders() ([]domain.Order, error) {
 	return uc.repo.GetOrders()
+}
+
+func (uc *OrderUseCase) GetOrdersByOperationalDay(date string) ([]domain.Order, error) {
+	return uc.repo.GetOrdersByOperationalDay(date)
 }
 
 func (uc *OrderUseCase) GetOrderByID(id int) (domain.Order, error) {

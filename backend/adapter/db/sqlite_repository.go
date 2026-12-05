@@ -75,6 +75,7 @@ func (r *SQLiteRepository) initTables() error {
 		delivery TEXT,
 		delivery_fee REAL DEFAULT 0,
 		client TEXT,
+		phone TEXT,
 		addr TEXT,
 		pay TEXT,
 		status TEXT,
@@ -138,8 +139,9 @@ func (r *SQLiteRepository) initTables() error {
 		_, _ = r.db.Exec(m) // ignora tablas antiguas que no existan
 	}
 
-	// Migración de columna delivery_fee para BD existentes.
+	// Migración de columnas para BD existentes.
 	_, _ = r.db.Exec(`ALTER TABLE orders ADD COLUMN delivery_fee REAL DEFAULT 0`)
+	_, _ = r.db.Exec(`ALTER TABLE orders ADD COLUMN phone TEXT DEFAULT ''`)
 
 	// Normaliza estados heredados (done/listo/en_cocina) a los estados canónicos.
 	normalizations := []string{
@@ -337,6 +339,33 @@ func (r *SQLiteRepository) CreateCategory(name string) (domain.Category, error) 
 	return domain.Category{ID: int(id), Name: name}, nil
 }
 
+func (r *SQLiteRepository) DeleteCategory(id int) error {
+	var name string
+	err := r.db.QueryRow(`SELECT name FROM categories WHERE id = ?`, id).Scan(&name)
+	if err != nil {
+		return err
+	}
+	var count int
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM products WHERE TRIM(cat) = TRIM(?)`, name).Scan(&count); err != nil {
+		return err
+	}
+	if count > 0 {
+		return errors.New("no se puede eliminar: hay productos usando esta categoría")
+	}
+	res, err := r.db.Exec(`DELETE FROM categories WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
 func (r *SQLiteRepository) SeedCategories(names []string) error {
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -363,7 +392,7 @@ func scanOrder(scanner interface {
 	var o domain.Order
 	err := scanner.Scan(
 		&o.ID, &o.UserID, &o.UserName, &o.Time, &o.Source, &o.Delivery, &o.DeliveryFee,
-		&o.Client, &o.Addr, &o.Pay, &o.Status, &o.Total, &o.CreatedAt,
+		&o.Client, &o.Phone, &o.Addr, &o.Pay, &o.Status, &o.Total, &o.CreatedAt,
 	)
 	return o, err
 }
@@ -372,11 +401,56 @@ func (r *SQLiteRepository) GetOrders() ([]domain.Order, error) {
 	rows, err := r.db.Query(`
 		SELECT o.id, COALESCE(o.user_id,0), COALESCE(u.username,''), COALESCE(o.time,''),
 		       COALESCE(o.source,''), COALESCE(o.delivery,''), COALESCE(o.delivery_fee,0),
-		       COALESCE(o.client,''), COALESCE(o.addr,''), COALESCE(o.pay,''),
+		       COALESCE(o.client,''), COALESCE(o.phone,''), COALESCE(o.addr,''), COALESCE(o.pay,''),
 		       COALESCE(o.status,'pending'), COALESCE(o.total,0), COALESCE(o.created_at,'')
 		FROM orders o
 		LEFT JOIN users u ON o.user_id = u.id
 		ORDER BY o.id DESC`)
+	if err != nil {
+		return nil, err
+	}
+
+	orders := []domain.Order{}
+	for rows.Next() {
+		o, err := scanOrder(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		orders = append(orders, o)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	itemsByOrder, err := r.getAllItems()
+	if err != nil {
+		return nil, err
+	}
+	for i := range orders {
+		if items, ok := itemsByOrder[orders[i].ID]; ok {
+			orders[i].Items = items
+		} else {
+			orders[i].Items = []domain.OrderItem{}
+		}
+	}
+	return orders, nil
+}
+
+func (r *SQLiteRepository) GetOrdersByOperationalDay(date string) ([]domain.Order, error) {
+	rows, err := r.db.Query(`
+		SELECT o.id, COALESCE(o.user_id,0), COALESCE(u.username,''), COALESCE(o.time,''),
+		       COALESCE(o.source,''), COALESCE(o.delivery,''), COALESCE(o.delivery_fee,0),
+		       COALESCE(o.client,''), COALESCE(o.phone,''), COALESCE(o.addr,''), COALESCE(o.pay,''),
+		       COALESCE(o.status,'pending'), COALESCE(o.total,0), COALESCE(o.created_at,'')
+		FROM orders o
+		LEFT JOIN users u ON o.user_id = u.id
+		WHERE CASE WHEN substr(COALESCE(o.created_at,''),12,8) >= '12:00:00'
+			THEN substr(COALESCE(o.created_at,''),1,10)
+			ELSE date(substr(COALESCE(o.created_at,''),1,10), '-1 day') END = ?
+		ORDER BY o.id DESC`, date)
 	if err != nil {
 		return nil, err
 	}
@@ -435,7 +509,7 @@ func (r *SQLiteRepository) GetOrderByID(id int) (domain.Order, error) {
 	row := r.db.QueryRow(`
 		SELECT o.id, COALESCE(o.user_id,0), COALESCE(u.username,''), COALESCE(o.time,''),
 		       COALESCE(o.source,''), COALESCE(o.delivery,''), COALESCE(o.delivery_fee,0),
-		       COALESCE(o.client,''), COALESCE(o.addr,''), COALESCE(o.pay,''),
+		       COALESCE(o.client,''), COALESCE(o.phone,''), COALESCE(o.addr,''), COALESCE(o.pay,''),
 		       COALESCE(o.status,'pending'), COALESCE(o.total,0), COALESCE(o.created_at,'')
 		FROM orders o
 		LEFT JOIN users u ON o.user_id = u.id
@@ -482,9 +556,9 @@ func (r *SQLiteRepository) CreateOrder(order domain.Order) (domain.Order, error)
 	defer tx.Rollback()
 
 	res, err := tx.Exec(`
-		INSERT INTO orders (user_id, time, source, delivery, delivery_fee, client, addr, pay, status, total, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		order.UserID, order.Time, order.Source, order.Delivery, order.DeliveryFee, order.Client, order.Addr,
+		INSERT INTO orders (user_id, time, source, delivery, delivery_fee, client, phone, addr, pay, status, total, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		order.UserID, order.Time, order.Source, order.Delivery, order.DeliveryFee, order.Client, order.Phone, order.Addr,
 		order.Pay, order.Status, order.Total, order.CreatedAt)
 	if err != nil {
 		return domain.Order{}, err
@@ -527,9 +601,9 @@ func (r *SQLiteRepository) UpdateOrder(order domain.Order) (domain.Order, error)
 
 	res, err := tx.Exec(`
 		UPDATE orders
-		SET user_id = ?, time = ?, source = ?, delivery = ?, delivery_fee = ?, client = ?, addr = ?, pay = ?, status = ?, total = ?
+		SET user_id = ?, time = ?, source = ?, delivery = ?, delivery_fee = ?, client = ?, phone = ?, addr = ?, pay = ?, status = ?, total = ?
 		WHERE id = ?`,
-		order.UserID, order.Time, order.Source, order.Delivery, order.DeliveryFee, order.Client,
+		order.UserID, order.Time, order.Source, order.Delivery, order.DeliveryFee, order.Client, order.Phone,
 		order.Addr, order.Pay, order.Status, order.Total, order.ID)
 	if err != nil {
 		return domain.Order{}, err
@@ -620,7 +694,9 @@ func (r *SQLiteRepository) GetDailySummary(date string) (domain.DailySummary, er
 			COALESCE(SUM(COALESCE(delivery_fee,0)),0),
 			COUNT(*)
 		FROM orders
-		WHERE substr(COALESCE(created_at,''), 1, 10) = ?
+		WHERE CASE WHEN substr(COALESCE(created_at,''),12,8) >= '12:00:00'
+			THEN substr(COALESCE(created_at,''),1,10)
+			ELSE date(substr(COALESCE(created_at,''),1,10), '-1 day') END = ?
 		GROUP BY COALESCE(pay,'')`, date)
 	if err != nil {
 		return summary, err
