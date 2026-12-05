@@ -1,20 +1,27 @@
 package domain
 
+// Estados canónicos de un pedido.
+const (
+	StatusPending   = "pending"   // recibido / en cocina
+	StatusReady     = "ready"     // listo para entregar o retirar
+	StatusDelivered = "delivered" // entregado / cerrado
+)
+
 type ProductSize struct {
 	Name  string  `json:"name"`
 	Price float64 `json:"price"`
 }
 
 type Product struct {
-	ID        string        `json:"id"`
-	Cat       string        `json:"cat"`
-	Name      string        `json:"name"`
-	Desc      string        `json:"desc"`
-	Emoji     string        `json:"emoji"`
-	Tag       string        `json:"tag"`
-	Borde     int           `json:"borde"`
-	Active    bool          `json:"active"`
-	Sizes     []ProductSize `json:"sizes"`
+	ID     string        `json:"id"`
+	Cat    string        `json:"cat"`
+	Name   string        `json:"name"`
+	Desc   string        `json:"desc"`
+	Emoji  string        `json:"emoji"`
+	Tag    string        `json:"tag"`
+	Borde  int           `json:"borde"`
+	Active bool          `json:"active"`
+	Sizes  []ProductSize `json:"sizes"`
 }
 
 type OrderItem struct {
@@ -45,16 +52,20 @@ type Order struct {
 }
 
 type DailySummary struct {
-	TotalOrders    int                `json:"total_orders"`
-	TotalSales     float64            `json:"total_sales"`
-	ByPayment      map[string]float64 `json:"by_payment"`
+	Date        string             `json:"date"`
+	TotalOrders int                `json:"total_orders"`
+	TotalSales  float64            `json:"total_sales"`
+	ByPayment   map[string]float64 `json:"by_payment"`
 }
 
 type User struct {
-	ID        int    `json:"id"`
-	Username  string `json:"username"`
-	Password  string `json:"password"`
-	Role      string `json:"role"`
+	ID       int    `json:"id"`
+	Username string `json:"username"`
+	// Password nunca se serializa al cliente (contiene el hash bcrypt).
+	Password string `json:"-"`
+	Role     string `json:"role"`
+	// Token solo se llena al iniciar sesión / crear el admin inicial.
+	Token string `json:"token,omitempty"`
 }
 
 type AuditLog struct {
@@ -67,26 +78,31 @@ type AuditLog struct {
 }
 
 type Repository interface {
+	// Productos
 	GetProducts() ([]Product, error)
 	SeedProducts(products []Product) error
+	CreateProduct(product Product) error
+	UpdateProduct(product Product) error
+	DesactivarProducto(id string) error
+
+	// Pedidos
 	GetOrders() ([]Order, error)
+	GetOrderByID(id int) (Order, error)
 	CreateOrder(order Order) (Order, error)
 	UpdateOrder(order Order) (Order, error)
 	DeleteOrder(id int) error
 	UpdateOrderStatus(id int, status string) error
+	GetDailySummary(date string) (DailySummary, error)
 
-	// NUEVOS MÉTODOS PARA PRODUCTOS
-	CreateProduct(producto Product) error
-	UpdateProductPrice(id string, nombre string, active bool) error
-	DesactivarProducto(id string) error
-
-	// --- MÉTODOS DE VENTAS Y USUARIOS ---
-	RegistrarVenta(userID int, total float64, items []OrderItem) (int, error)
+	// Ventas (histórico derivado de pedidos)
 	ListarVentasConDetalle() ([]map[string]interface{}, error)
+
+	// Usuarios y seguridad
 	Authenticate(username, password string) (User, error)
-	SeedUsers() error
 	HasUsers() (bool, error)
 	CreateUser(username, password, role string) (User, error)
-	LogAudit(userId int, action, details string) error
+
+	// Auditoría
+	LogAudit(userID int, action, details string) error
 	GetAuditLogs() ([]AuditLog, error)
 }

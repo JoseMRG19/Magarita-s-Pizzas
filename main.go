@@ -1,9 +1,21 @@
-﻿package main
+package main
 
 import (
+	"context"
+	"embed"
 	"fmt"
+	"io/fs"
+	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
+	"os/signal"
+	"path"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
 
 	"github.com/JoseMRG19/Magarita-s-Pizzas/backend/adapter/db"
 	httpadapter "github.com/JoseMRG19/Magarita-s-Pizzas/backend/adapter/http"
@@ -11,67 +23,197 @@ import (
 	"github.com/JoseMRG19/Magarita-s-Pizzas/backend/usecase"
 )
 
+// El frontend compilado queda dentro del ejecutable: no se necesita Node en el PC destino.
+//
+//go:embed all:frontend/dist
+var frontendFiles embed.FS
+
+const defaultPort = "8080"
+
 func main() {
-	// Inicializar la base de datos SQLite (driver moderno, sin CGO)
-	dbPath := "margaritas.db"
-	repo, err := db.NewSQLiteRepository(dbPath)
-	if err != nil {
-		fmt.Println("Error al conectar con la base de datos:", err)
-		return
+	log.SetFlags(log.LstdFlags)
+	log.SetPrefix("[Margarita's POS] ")
+
+	dbPath := os.Getenv("MP_DB_PATH")
+	if strings.TrimSpace(dbPath) == "" {
+		dbPath = "margaritas.db"
 	}
 
-	// Inicializar el caso de uso con el repositorio
-	useCase := usecase.NewOrderUseCase(repo)
+	repo, err := db.NewSQLiteRepository(dbPath)
+	if err != nil {
+		fatal("no se pudo abrir la base de datos %q: %v", dbPath, err)
+	}
+	defer repo.Close()
 
-	// Sembrar solo productos al iniciar
+	useCase := usecase.NewOrderUseCase(repo)
 	seedInitialProducts(useCase)
 
-	// Crear el servidor y registrar rutas
 	server := httpadapter.NewServer(useCase)
 	server.RegisterRoutes()
 
-	// --- IMPRESIÓN DE ENDPOINTS EN LOGS ---
-	fmt.Println("=========================================")
-	fmt.Println("--- Endpoints del API disponibles ---")
-	fmt.Println("=========================================")
-	fmt.Println("POST   /api/login")
-	fmt.Println("GET    /api/products")
-	fmt.Println("GET/POST /api/orders")
-	fmt.Println("POST   /api/orders/status")
-	fmt.Println("GET    /api/orders/summary")
-	fmt.Println("GET    /api/orders/export")
-	fmt.Println("GET    /api/orders/print")
-	fmt.Println("GET/POST /api/orders/ready")
-	fmt.Println("GET/POST /api/orders/en_cocina")
-	fmt.Println("GET    /api/productos")
-	fmt.Println("PUT    /api/productos/editar/:id")
-	fmt.Println("POST   /api/productos/desactivar/:id")
-	fmt.Println("GET    /api/ventas")
-	fmt.Println("GET    /api/ventas/:id")
-	fmt.Println("GET    /api/audit")
-	fmt.Println("=========================================")
-	fmt.Println("Servidor local corriendo en http://localhost:8080 (Hexagonal Architecture)")
-	fmt.Println("=========================================")
-
-	// Servir frontend compilado si existe
-	distDir := "./frontend/dist"
-	if _, err := os.Stat(distDir); err == nil {
-		fs := http.FileServer(http.Dir(distDir))
-		http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-			if _, err := os.Stat(distDir + r.URL.Path); os.IsNotExist(err) {
-				http.ServeFile(w, r, distDir+"/index.html")
-				return
-			}
-			fs.ServeHTTP(w, r)
-		})
-	} else {
-		http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-			w.Write([]byte("Backend Margarita's Pizzas activo. Compila el frontend para servir la UI."))
-		})
+	dist, err := fs.Sub(frontendFiles, "frontend/dist")
+	if err != nil {
+		fatal("no se pudo cargar el frontend embebido: %v", err)
 	}
 
-	// Iniciar el servidor HTTP
-	http.ListenAndServe(":8080", nil)
+	root := http.NewServeMux()
+	root.Handle("/api/", server.Handler())
+	root.Handle("/", spaHandler(dist))
+
+	addr := ":" + defaultPort
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		fatal("no se pudo escuchar en %s (¿ya hay otra instancia abierta?): %v", addr, err)
+	}
+
+	srv := &http.Server{
+		Handler:           root,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	url := "http://localhost:" + defaultPort
+	fmt.Println("=========================================")
+	fmt.Println("  MARGARITA'S PIZZAS POS")
+	fmt.Println("=========================================")
+	fmt.Printf("  Base de datos: %s\n", absolutePath(dbPath))
+	fmt.Printf("  Abre en tu navegador: %s\n", url)
+	fmt.Println("  Cierra esta ventana para detener el sistema.")
+	fmt.Println("=========================================")
+
+	// Abre la ventana de la aplicación automáticamente (se puede desactivar con MP_NO_BROWSER=1).
+	if os.Getenv("MP_NO_BROWSER") != "1" {
+		go func() {
+			time.Sleep(700 * time.Millisecond)
+			openAppWindow(url)
+		}()
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- srv.Serve(listener)
+	}()
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt)
+
+	select {
+	case err := <-errCh:
+		if err != nil && err != http.ErrServerClosed {
+			fatal("el servidor se detuvo con error: %v", err)
+		}
+	case <-stop:
+		log.Println("cerrando servidor...")
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+	}
+}
+
+func fatal(format string, args ...interface{}) {
+	message := fmt.Sprintf(format, args...)
+	log.Println(message)
+	// Si se ejecuta con doble clic, la consola se cierra de inmediato:
+	// esperamos unos segundos para que el usuario alcance a leer el error.
+	if os.Getenv("MP_NO_BROWSER") != "1" && runtime.GOOS == "windows" {
+		fmt.Println("\nPresiona Enter para cerrar...")
+		_, _ = fmt.Scanln()
+	}
+	os.Exit(1)
+}
+
+func absolutePath(p string) string {
+	if abs, err := filepath.Abs(p); err == nil {
+		return abs
+	}
+	return p
+}
+
+// spaHandler sirve los archivos embebidos y devuelve index.html para rutas del frontend.
+func spaHandler(fsys fs.FS) http.Handler {
+	fileServer := http.FileServer(http.FS(fsys))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		requestPath := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if requestPath == "" || requestPath == "." {
+			requestPath = "index.html"
+		}
+		if _, err := fs.Stat(fsys, requestPath); err != nil {
+			clone := r.Clone(r.Context())
+			clone.URL.Path = "/"
+			fileServer.ServeHTTP(w, clone)
+			return
+		}
+		fileServer.ServeHTTP(w, r)
+	})
+}
+
+// openAppWindow lanza Edge/Chrome en modo aplicación (sin pestañas ni barra de
+// direcciones). Si no encuentra ninguno, abre el navegador por defecto.
+func openAppWindow(url string) {
+	args := []string{"--app=" + url, "--start-maximized", "--no-first-run"}
+
+	if startBrowser(executableCandidates(), args) {
+		return
+	}
+	openDefaultBrowser(url)
+}
+
+func executableCandidates() []string {
+	var candidates []string
+	if runtime.GOOS == "windows" {
+		localAppData := os.Getenv("LOCALAPPDATA")
+		programFiles := os.Getenv("ProgramFiles")
+		programFilesX86 := os.Getenv("ProgramFiles(x86)")
+		candidates = []string{
+			filepath.Join(programFilesX86, "Microsoft", "Edge", "Application", "msedge.exe"),
+			filepath.Join(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
+			filepath.Join(localAppData, "Microsoft", "Edge", "Application", "msedge.exe"),
+			filepath.Join(programFiles, "Google", "Chrome", "Application", "chrome.exe"),
+			filepath.Join(programFilesX86, "Google", "Chrome", "Application", "chrome.exe"),
+			filepath.Join(localAppData, "Google", "Chrome", "Application", "chrome.exe"),
+		}
+	}
+	candidates = append(candidates, "msedge", "chrome", "chromium", "google-chrome")
+	return candidates
+}
+
+func startBrowser(candidates []string, args []string) bool {
+	for _, candidate := range candidates {
+		path := candidate
+		if !filepath.IsAbs(path) {
+			if found, err := exec.LookPath(candidate); err == nil {
+				path = found
+			} else {
+				continue
+			}
+		} else if _, err := os.Stat(path); err != nil {
+			continue
+		}
+		cmd := exec.Command(path, args...)
+		if err := cmd.Start(); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func openDefaultBrowser(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	case "darwin":
+		cmd = exec.Command("open", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	_ = cmd.Start()
 }
 
 func seedInitialProducts(uc *usecase.OrderUseCase) {

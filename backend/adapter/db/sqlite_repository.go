@@ -1,14 +1,15 @@
-﻿package db
+package db
 
 import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/JoseMRG19/Magarita-s-Pizzas/backend/domain"
-	_ "modernc.org/sqlite"
 	"golang.org/x/crypto/bcrypt"
+	_ "modernc.org/sqlite"
 )
 
 // SQLiteRepository es la estructura principal para la base de datos.
@@ -18,18 +19,31 @@ type SQLiteRepository struct {
 
 // NewSQLiteRepository inicializa la conexión y crea las tablas.
 func NewSQLiteRepository(dbPath string) (*SQLiteRepository, error) {
-	database, err := sql.Open("sqlite", dbPath)
+	dsn := dbPath
+	if !strings.Contains(dsn, "?") {
+		dsn += "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+	}
+	database, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
+	database.SetMaxOpenConns(4)
+	database.SetMaxIdleConns(4)
+
 	repo := &SQLiteRepository{db: database}
 	if err := repo.initTables(); err != nil {
+		_ = database.Close()
 		return nil, err
 	}
 	return repo, nil
 }
 
-// initTables crea las tablas necesarias en español.
+// Close cierra la conexión a la base de datos.
+func (r *SQLiteRepository) Close() error {
+	return r.db.Close()
+}
+
+// initTables crea las tablas necesarias, índices y normaliza estados antiguos.
 func (r *SQLiteRepository) initTables() error {
 	query := `
 	CREATE TABLE IF NOT EXISTS users (
@@ -98,10 +112,15 @@ func (r *SQLiteRepository) initTables() error {
 		unit_price REAL,
 		subtotal REAL
 	);
+	CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders(created_at);
+	CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+	CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
 	`
 	if _, err := r.db.Exec(query); err != nil {
 		return err
 	}
+
+	// Migraciones idempotentes desde esquemas anteriores (en español).
 	migrations := []string{
 		`INSERT OR IGNORE INTO users (id, username, password, role) SELECT id, username, password, role FROM usuarios`,
 		`INSERT OR IGNORE INTO products (id, cat, name, desc, emoji, tag, borde, active, sizes) SELECT id, cat, name, desc, emoji, tag, borde, COALESCE(active,1), sizes FROM productos`,
@@ -111,111 +130,296 @@ func (r *SQLiteRepository) initTables() error {
 		`INSERT OR IGNORE INTO ventas_detalles (id, venta_id, product_id, name, size, borde, qty, unit_price, subtotal) SELECT id, venta_id, product_id, name, size, borde, qty, unit_price, subtotal FROM detalle_ventas`,
 	}
 	for _, m := range migrations {
-		_, _ = r.db.Exec(m) // ignore if old table doesn't exist
+		_, _ = r.db.Exec(m) // ignora tablas antiguas que no existan
+	}
+
+	// Normaliza estados heredados (done/listo/en_cocina) a los estados canónicos.
+	normalizations := []string{
+		`UPDATE orders SET status = 'pending' WHERE status IS NULL OR status IN ('', 'en_cocina', 'en cocina', 'en-cocina')`,
+		`UPDATE orders SET status = 'ready' WHERE status IN ('listo', 'lista')`,
+		`UPDATE orders SET status = 'delivered' WHERE status IN ('done', 'entregado', 'completado')`,
+	}
+	for _, n := range normalizations {
+		if _, err := r.db.Exec(n); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
 // --- USUARIOS ---
 
-func (r *SQLiteRepository) RegisterUser(username, password string, role ...string) (domain.User, error) {
-	hashedPW, err := HashPassword(password)
-	if err != nil {
-		return domain.User{}, err
-	}
-	roleToUse := "mesero"
-	if len(role) > 0 {
-		roleToUse = role[0]
-	} else {
-		var count int
-		r.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&count)
-		if count == 0 { roleToUse = "admin" }
-	}
-	res, err := r.db.Exec("INSERT INTO users (username, password, role) VALUES (?, ?, ?)", username, hashedPW, roleToUse)
-	if err != nil { return domain.User{}, err }
-	userID, _ := res.LastInsertId()
-	return domain.User{ID: int(userID), Username: username, Role: roleToUse}, nil
-}
-
-func (r *SQLiteRepository) SeedUsers() error { return nil }
-
 func (r *SQLiteRepository) HasUsers() (bool, error) {
 	var count int
-	err := r.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&count)
-	if err != nil {
+	if err := r.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&count); err != nil {
 		return false, err
 	}
 	return count > 0, nil
 }
 
 func (r *SQLiteRepository) CreateUser(username, password, role string) (domain.User, error) {
-	return r.RegisterUser(username, password, role)
+	hashedPW, err := HashPassword(password)
+	if err != nil {
+		return domain.User{}, err
+	}
+	res, err := r.db.Exec("INSERT INTO users (username, password, role) VALUES (?, ?, ?)", username, hashedPW, role)
+	if err != nil {
+		return domain.User{}, err
+	}
+	userID, err := res.LastInsertId()
+	if err != nil {
+		return domain.User{}, err
+	}
+	return domain.User{ID: int(userID), Username: username, Role: role}, nil
 }
 
 func (r *SQLiteRepository) Authenticate(username, password string) (domain.User, error) {
 	var u domain.User
-	err := r.db.QueryRow("SELECT id, username, password, role FROM users WHERE username = ?", username).Scan(&u.ID, &u.Username, &u.Password, &u.Role)
+	err := r.db.QueryRow("SELECT id, username, password, role FROM users WHERE username = ?", username).
+		Scan(&u.ID, &u.Username, &u.Password, &u.Role)
 	if err == sql.ErrNoRows {
 		return domain.User{}, errors.New("usuario no encontrado")
 	}
 	if err != nil {
 		return domain.User{}, err
 	}
-	if !VerifyPassword(u.Password, password) { return domain.User{}, errors.New("contraseña incorrecta") }
+	if !VerifyPassword(u.Password, password) {
+		return domain.User{}, errors.New("contraseña incorrecta")
+	}
 	return u, nil
 }
 
 // --- PRODUCTOS ---
 
 func (r *SQLiteRepository) GetProducts() ([]domain.Product, error) {
-	rows, err := r.db.Query("SELECT id, cat, name, desc, emoji, tag, Borde, active, sizes FROM products")
-	if err != nil { return nil, err }
+	rows, err := r.db.Query(`
+		SELECT id, COALESCE(cat,''), COALESCE(name,''), COALESCE(desc,''), COALESCE(emoji,''),
+		       COALESCE(tag,''), COALESCE(borde,0), COALESCE(active,1), COALESCE(sizes,'[]')
+		FROM products ORDER BY cat, name`)
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
-	var products []domain.Product
+
+	products := []domain.Product{}
 	var sizesJSON string
 	for rows.Next() {
 		var p domain.Product
-		if err := rows.Scan(&p.ID, &p.Cat, &p.Name, &p.Desc, &p.Emoji, &p.Tag, &p.Borde, &p.Active, &sizesJSON); err != nil { return nil, err }
-		if err := json.Unmarshal([]byte(sizesJSON), &p.Sizes); err != nil { return nil, err }
+		if err := rows.Scan(&p.ID, &p.Cat, &p.Name, &p.Desc, &p.Emoji, &p.Tag, &p.Borde, &p.Active, &sizesJSON); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(sizesJSON), &p.Sizes); err != nil {
+			p.Sizes = []domain.ProductSize{}
+		}
 		products = append(products, p)
 	}
-	return products, nil
+	return products, rows.Err()
 }
 
+// SeedProducts agrega los productos que falten sin sobrescribir los existentes.
 func (r *SQLiteRepository) SeedProducts(products []domain.Product) error {
-	var count int; r.db.QueryRow("SELECT COUNT(*) FROM products").Scan(&count)
-	if count > 0 { return nil }
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
 	for _, p := range products {
-		sizesJSON, _ := json.Marshal(p.Sizes)
-		_, err := r.db.Exec("INSERT INTO products (id, cat, name, desc, emoji, tag, Borde, Active, sizes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", p.ID, p.Cat, p.Name, p.Desc, p.Emoji, p.Tag, p.Borde, p.Active, string(sizesJSON))
-		if err != nil { return err }
+		sizesJSON, err := json.Marshal(p.Sizes)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`
+			INSERT OR IGNORE INTO products (id, cat, name, desc, emoji, tag, borde, active, sizes)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.ID, p.Cat, p.Name, p.Desc, p.Emoji, p.Tag, p.Borde, p.Active, string(sizesJSON)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (r *SQLiteRepository) CreateProduct(product domain.Product) error {
+	sizesJSON, err := json.Marshal(product.Sizes)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.Exec(`
+		INSERT INTO products (id, cat, name, desc, emoji, tag, borde, active, sizes)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		product.ID, product.Cat, product.Name, product.Desc, product.Emoji, product.Tag, product.Borde, product.Active, string(sizesJSON))
+	return err
+}
+
+func (r *SQLiteRepository) UpdateProduct(product domain.Product) error {
+	sizesJSON, err := json.Marshal(product.Sizes)
+	if err != nil {
+		return err
+	}
+	res, err := r.db.Exec(`
+		UPDATE products
+		SET cat = ?, name = ?, desc = ?, emoji = ?, tag = ?, borde = ?, active = ?, sizes = ?
+		WHERE id = ?`,
+		product.Cat, product.Name, product.Desc, product.Emoji, product.Tag, product.Borde, product.Active, string(sizesJSON), product.ID)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
 	}
 	return nil
 }
 
-func (r *SQLiteRepository) CreateProduct(producto domain.Product) error {
-	sizesJSON, _ := json.Marshal(producto.Sizes)
-	_, err := r.db.Exec("INSERT INTO products (id, cat, name, desc, emoji, tag, Borde, active, sizes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		producto.ID, producto.Cat, producto.Name, producto.Desc, producto.Emoji, producto.Tag, producto.Borde, producto.Active, string(sizesJSON))
-	return err
-}
-
-func (r *SQLiteRepository) UpdateProductPrice(id string, nombre string, active bool) error {
-	_, err := r.db.Exec("UPDATE products SET name = ?, active = ? WHERE id = ?", nombre, active, id)
-	return err
-}
-
 func (r *SQLiteRepository) DesactivarProducto(id string) error {
-	_, err := r.db.Exec("UPDATE products SET active = 0 WHERE id = ?", id)
-	return err
+	res, err := r.db.Exec("UPDATE products SET active = 0 WHERE id = ?", id)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
-// CreateOrder crea un nuevo pedido en la base de datos.
+// --- PEDIDOS ---
+
+func scanOrder(scanner interface {
+	Scan(dest ...interface{}) error
+}) (domain.Order, error) {
+	var o domain.Order
+	err := scanner.Scan(
+		&o.ID, &o.UserID, &o.UserName, &o.Time, &o.Source, &o.Delivery,
+		&o.Client, &o.Addr, &o.Pay, &o.Status, &o.Total, &o.CreatedAt,
+	)
+	return o, err
+}
+
+func (r *SQLiteRepository) GetOrders() ([]domain.Order, error) {
+	rows, err := r.db.Query(`
+		SELECT o.id, COALESCE(o.user_id,0), COALESCE(u.username,''), COALESCE(o.time,''),
+		       COALESCE(o.source,''), COALESCE(o.delivery,''), COALESCE(o.client,''),
+		       COALESCE(o.addr,''), COALESCE(o.pay,''), COALESCE(o.status,'pending'),
+		       COALESCE(o.total,0), COALESCE(o.created_at,'')
+		FROM orders o
+		LEFT JOIN users u ON o.user_id = u.id
+		ORDER BY o.id DESC`)
+	if err != nil {
+		return nil, err
+	}
+
+	orders := []domain.Order{}
+	for rows.Next() {
+		o, err := scanOrder(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		orders = append(orders, o)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	itemsByOrder, err := r.getAllItems()
+	if err != nil {
+		return nil, err
+	}
+	for i := range orders {
+		if items, ok := itemsByOrder[orders[i].ID]; ok {
+			orders[i].Items = items
+		} else {
+			orders[i].Items = []domain.OrderItem{}
+		}
+	}
+	return orders, nil
+}
+
+func (r *SQLiteRepository) getAllItems() (map[int][]domain.OrderItem, error) {
+	rows, err := r.db.Query(`
+		SELECT id, order_id, COALESCE(product_id,''), COALESCE(name,''), COALESCE(size,''),
+		       COALESCE(borde,0), COALESCE(qty,0), COALESCE(total,0)
+		FROM order_items ORDER BY id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	result := make(map[int][]domain.OrderItem)
+	for rows.Next() {
+		var it domain.OrderItem
+		if err := rows.Scan(&it.ID, &it.OrderID, &it.ProductID, &it.Name, &it.Size, &it.Borde, &it.Qty, &it.Total); err != nil {
+			return nil, err
+		}
+		result[it.OrderID] = append(result[it.OrderID], it)
+	}
+	return result, rows.Err()
+}
+
+func (r *SQLiteRepository) GetOrderByID(id int) (domain.Order, error) {
+	row := r.db.QueryRow(`
+		SELECT o.id, COALESCE(o.user_id,0), COALESCE(u.username,''), COALESCE(o.time,''),
+		       COALESCE(o.source,''), COALESCE(o.delivery,''), COALESCE(o.client,''),
+		       COALESCE(o.addr,''), COALESCE(o.pay,''), COALESCE(o.status,'pending'),
+		       COALESCE(o.total,0), COALESCE(o.created_at,'')
+		FROM orders o
+		LEFT JOIN users u ON o.user_id = u.id
+		WHERE o.id = ?`, id)
+
+	order, err := scanOrder(row)
+	if err != nil {
+		return domain.Order{}, err
+	}
+
+	rows, err := r.db.Query(`
+		SELECT id, order_id, COALESCE(product_id,''), COALESCE(name,''), COALESCE(size,''),
+		       COALESCE(borde,0), COALESCE(qty,0), COALESCE(total,0)
+		FROM order_items WHERE order_id = ? ORDER BY id ASC`, id)
+	if err != nil {
+		return domain.Order{}, err
+	}
+	defer rows.Close()
+
+	order.Items = []domain.OrderItem{}
+	for rows.Next() {
+		var it domain.OrderItem
+		if err := rows.Scan(&it.ID, &it.OrderID, &it.ProductID, &it.Name, &it.Size, &it.Borde, &it.Qty, &it.Total); err != nil {
+			return domain.Order{}, err
+		}
+		order.Items = append(order.Items, it)
+	}
+	return order, rows.Err()
+}
+
 func (r *SQLiteRepository) CreateOrder(order domain.Order) (domain.Order, error) {
-	now := time.Now().Format("2006-01-02 15:04:05")
-	res, err := r.db.Exec(`INSERT INTO orders (user_id, time, source, delivery, client, addr, pay, status, total, created_at)
+	now := time.Now()
+	if order.CreatedAt == "" {
+		order.CreatedAt = now.Format("2006-01-02 15:04:05")
+	}
+	if order.Time == "" {
+		order.Time = now.Format("15:04")
+	}
+
+	tx, err := r.db.Begin()
+	if err != nil {
+		return domain.Order{}, err
+	}
+	defer tx.Rollback()
+
+	res, err := tx.Exec(`
+		INSERT INTO orders (user_id, time, source, delivery, client, addr, pay, status, total, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		order.UserID, order.Time, order.Source, order.Delivery, order.Client, order.Addr, order.Pay, order.Status, order.Total, now)
+		order.UserID, order.Time, order.Source, order.Delivery, order.Client, order.Addr,
+		order.Pay, order.Status, order.Total, order.CreatedAt)
 	if err != nil {
 		return domain.Order{}, err
 	}
@@ -224,12 +428,12 @@ func (r *SQLiteRepository) CreateOrder(order domain.Order) (domain.Order, error)
 		return domain.Order{}, err
 	}
 	order.ID = int(id)
-	order.CreatedAt = now
 
 	for i := range order.Items {
-		item := order.Items[i]
+		item := &order.Items[i]
 		item.OrderID = order.ID
-		res, err := r.db.Exec(`INSERT INTO order_items (order_id, product_id, name, size, borde, qty, total)
+		res, err := tx.Exec(`
+			INSERT INTO order_items (order_id, product_id, name, size, borde, qty, total)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			item.OrderID, item.ProductID, item.Name, item.Size, item.Borde, item.Qty, item.Total)
 		if err != nil {
@@ -240,24 +444,46 @@ func (r *SQLiteRepository) CreateOrder(order domain.Order) (domain.Order, error)
 			return domain.Order{}, err
 		}
 		item.ID = int(itemID)
-		order.Items[i] = item
+	}
+
+	if err := tx.Commit(); err != nil {
+		return domain.Order{}, err
 	}
 	return order, nil
 }
 
 func (r *SQLiteRepository) UpdateOrder(order domain.Order) (domain.Order, error) {
-	_, err := r.db.Exec(`UPDATE orders SET user_id=?, time=?, source=?, delivery=?, client=?, addr=?, pay=?, status=?, total=? WHERE id=?`,
-		order.UserID, order.Time, order.Source, order.Delivery, order.Client, order.Addr, order.Pay, order.Status, order.Total, order.ID)
+	tx, err := r.db.Begin()
 	if err != nil {
 		return domain.Order{}, err
 	}
-	if _, err := r.db.Exec(`DELETE FROM order_items WHERE order_id = ?`, order.ID); err != nil {
+	defer tx.Rollback()
+
+	res, err := tx.Exec(`
+		UPDATE orders
+		SET user_id = ?, time = ?, source = ?, delivery = ?, client = ?, addr = ?, pay = ?, status = ?, total = ?
+		WHERE id = ?`,
+		order.UserID, order.Time, order.Source, order.Delivery, order.Client,
+		order.Addr, order.Pay, order.Status, order.Total, order.ID)
+	if err != nil {
+		return domain.Order{}, err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return domain.Order{}, err
+	}
+	if affected == 0 {
+		return domain.Order{}, sql.ErrNoRows
+	}
+
+	if _, err := tx.Exec(`DELETE FROM order_items WHERE order_id = ?`, order.ID); err != nil {
 		return domain.Order{}, err
 	}
 	for i := range order.Items {
-		item := order.Items[i]
+		item := &order.Items[i]
 		item.OrderID = order.ID
-		res, err := r.db.Exec(`INSERT INTO order_items (order_id, product_id, name, size, borde, qty, total)
+		res, err := tx.Exec(`
+			INSERT INTO order_items (order_id, product_id, name, size, borde, qty, total)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			item.OrderID, item.ProductID, item.Name, item.Size, item.Borde, item.Qty, item.Total)
 		if err != nil {
@@ -268,123 +494,163 @@ func (r *SQLiteRepository) UpdateOrder(order domain.Order) (domain.Order, error)
 			return domain.Order{}, err
 		}
 		item.ID = int(itemID)
-		order.Items[i] = item
+	}
+
+	if err := tx.Commit(); err != nil {
+		return domain.Order{}, err
 	}
 	return order, nil
 }
 
-func (r *SQLiteRepository) getOrderItems(orderID int) ([]domain.OrderItem, error) {
-	rows, err := r.db.Query(`SELECT id, order_id, product_id, name, size, borde, qty, total FROM order_items WHERE order_id = ?`, orderID)
+func (r *SQLiteRepository) DeleteOrder(id int) error {
+	tx, err := r.db.Begin()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer rows.Close()
+	defer tx.Rollback()
 
-	var items []domain.OrderItem
-	for rows.Next() {
-		var it domain.OrderItem
-		if err := rows.Scan(&it.ID, &it.OrderID, &it.ProductID, &it.Name, &it.Size, &it.Borde, &it.Qty, &it.Total); err != nil {
-			return nil, err
-		}
-		items = append(items, it)
+	if _, err := tx.Exec(`DELETE FROM order_items WHERE order_id = ?`, id); err != nil {
+		return err
 	}
-	return items, rows.Err()
+	res, err := tx.Exec(`DELETE FROM orders WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return tx.Commit()
 }
 
-// GetOrders retorna todos los orders.
-func (r *SQLiteRepository) GetOrders() ([]domain.Order, error) {
-	rows, err := r.db.Query(`SELECT o.id, o.user_id, COALESCE(u.username, ''), o.time, o.source, o.delivery, o.client, o.addr, o.pay, o.status, o.total, COALESCE(o.created_at, '')
-		FROM orders o LEFT JOIN users u ON o.user_id = u.id ORDER BY o.id DESC`)
+func (r *SQLiteRepository) UpdateOrderStatus(id int, status string) error {
+	res, err := r.db.Exec(`UPDATE orders SET status = ? WHERE id = ?`, status, id)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer rows.Close()
-
-	var orders []domain.Order
-	for rows.Next() {
-		var o domain.Order
-		if err := rows.Scan(&o.ID, &o.UserID, &o.UserName, &o.Time, &o.Source, &o.Delivery, &o.Client, &o.Addr, &o.Pay, &o.Status, &o.Total, &o.CreatedAt); err != nil {
-			return nil, err
-		}
-		items, err := r.getOrderItems(o.ID)
-		if err != nil {
-			return nil, err
-		}
-		o.Items = items
-		orders = append(orders, o)
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
 	}
-	return orders, rows.Err()
-}
-
-// SeedProducts siembra los products iniciales.
-func (r *SQLiteRepository) SeedProductsIfNecessary(products []domain.Product) error {
-	var count int; r.db.QueryRow("SELECT COUNT(*) FROM products").Scan(&count)
-	if count > 0 { return nil }
-	for _, p := range products {
-		sizesJSON, _ := json.Marshal(p.Sizes)
-		_, err := r.db.Exec("INSERT INTO products (id, cat, name, desc, emoji, tag, Borde, active, sizes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", p.ID, p.Cat, p.Name, p.Desc, p.Emoji, p.Tag, p.Borde, p.Active, string(sizesJSON))
-		if err != nil { return err }
+	if affected == 0 {
+		return sql.ErrNoRows
 	}
 	return nil
 }
 
-// --- VENTAS ---
-
-func (r *SQLiteRepository) RegistrarVenta(userID int, total float64, items []domain.OrderItem) (int, error) {
-	now := time.Now().Format("2006-01-02 15:04:05")
-	res, err := r.db.Exec("INSERT INTO ventas (user_id, total, created_at, metodo_pago) VALUES (?, ?, ?, ?)", userID, total, now, "Efectivo")
-	if err != nil { return 0, err }
-	ventaID, _ := res.LastInsertId()
-
-	for _, item := range items {
-		var unitPrice float64
-		var subtotal float64
-		if item.Qty > 0 {
-			unitPrice = item.Total / float64(item.Qty)
-			subtotal = item.Total
-		} else {
-			unitPrice, subtotal = 0, 0
-		}
-		_, err := r.db.Exec("INSERT INTO ventas_detalles (venta_id, product_id, name, size, borde, qty, unit_price, subtotal) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-			ventaID, item.ProductID, item.Name, item.Size, item.Borde, item.Qty, unitPrice, subtotal)
-		if err != nil { return 0, err }
+func (r *SQLiteRepository) GetDailySummary(date string) (domain.DailySummary, error) {
+	if date == "" {
+		date = time.Now().Format("2006-01-02")
 	}
-	return int(ventaID), nil
+	summary := domain.DailySummary{Date: date, ByPayment: map[string]float64{}}
+
+	rows, err := r.db.Query(`
+		SELECT COALESCE(pay,''), COALESCE(SUM(total),0), COUNT(*)
+		FROM orders
+		WHERE substr(COALESCE(created_at,''), 1, 10) = ?
+		GROUP BY COALESCE(pay,'')`, date)
+	if err != nil {
+		return summary, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var method string
+		var total float64
+		var count int
+		if err := rows.Scan(&method, &total, &count); err != nil {
+			return summary, err
+		}
+		summary.ByPayment[method] += total
+		summary.TotalSales += total
+		summary.TotalOrders += count
+	}
+	return summary, rows.Err()
 }
+
+// --- VENTAS (histórico derivado de los pedidos) ---
 
 func (r *SQLiteRepository) ListarVentasConDetalle() ([]map[string]interface{}, error) {
-	query := `SELECT v.id, v.created_at, u.username AS vendedor, v.total AS total_venta, d.product_id, d.name, d.size, d.borde, d.qty, d.subtotal FROM ventas v LEFT JOIN users u ON v.user_id = u.id LEFT JOIN ventas_detalles d ON v.id = d.venta_id ORDER BY v.id DESC`
-	rows, err := r.db.Query(query)
-	if err != nil { return nil, err }
-	defer rows.Close()
-	ventasMap := make(map[int]map[string]interface{})
-	for rows.Next() {
-		var id int; var username, nombreProducto, size string; var total_venta_general, qty, subtotal float64; var borde bool; var creado string
-		if err := rows.Scan(&id, &creado, &username, &total_venta_general, &nombreProducto, &size, &borde, &qty, &subtotal); err != nil { return nil, err }
-		if _, existe := ventasMap[id]; !existe {
-			ventasMap[id] = map[string]interface{}{"venta_id": id, "fecha": creado, "vendedor": username, "total_venta": total_venta_general, "items": []interface{}{}}
-		}
-		item := map[string]interface{}{"producto_id": nombreProducto, "nombre": nombreProducto, "talla": size, "borde": borde, "cantidad": qty, "subtotal": subtotal}
-		ventasMap[id]["items"] = append(ventasMap[id]["items"].([]interface{}), item)
-	}
-	var resultado []map[string]interface{}
-	for _, v := range ventasMap { resultado = append(resultado, v) }
-	return resultado, nil
-}
-
-// --- FUNCIONES DE AUDITORÍA ---
-
-func (r *SQLiteRepository) GetAuditLogs() ([]domain.AuditLog, error) {
-	query := `SELECT a.id, a.user_id, COALESCE(u.username, ''), a.action, a.details, COALESCE(a.created_at, '')
-		FROM audit_logs a
-		LEFT JOIN users u ON a.user_id = u.id
-		ORDER BY a.id DESC`
-	rows, err := r.db.Query(query)
+	rows, err := r.db.Query(`
+		SELECT o.id, COALESCE(o.created_at,''), COALESCE(u.username,''), COALESCE(o.total,0), COALESCE(o.pay,''),
+		       COALESCE(i.product_id,''), COALESCE(i.name,''), COALESCE(i.size,''),
+		       COALESCE(i.borde,0), COALESCE(i.qty,0), COALESCE(i.total,0)
+		FROM orders o
+		LEFT JOIN users u ON o.user_id = u.id
+		LEFT JOIN order_items i ON o.id = i.order_id
+		ORDER BY o.id DESC, i.id ASC`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var logs []domain.AuditLog
+
+	resultado := []map[string]interface{}{}
+	index := map[int]int{}
+	for rows.Next() {
+		var (
+			ventaID    int
+			fecha      string
+			vendedor   string
+			totalVenta float64
+			metodoPago string
+			productoID string
+			producto   string
+			talla      string
+			borde      bool
+			cantidad   int
+			subtotal   float64
+		)
+		if err := rows.Scan(&ventaID, &fecha, &vendedor, &totalVenta, &metodoPago,
+			&productoID, &producto, &talla, &borde, &cantidad, &subtotal); err != nil {
+			return nil, err
+		}
+
+		pos, exists := index[ventaID]
+		if !exists {
+			pos = len(resultado)
+			index[ventaID] = pos
+			resultado = append(resultado, map[string]interface{}{
+				"venta_id":    ventaID,
+				"fecha":       fecha,
+				"vendedor":    vendedor,
+				"total_venta": totalVenta,
+				"metodo_pago": metodoPago,
+				"items":       []interface{}{},
+			})
+		}
+		if cantidad == 0 && producto == "" {
+			continue
+		}
+		resultado[pos]["items"] = append(resultado[pos]["items"].([]interface{}), map[string]interface{}{
+			"producto_id": productoID,
+			"nombre":      producto,
+			"talla":       talla,
+			"borde":       borde,
+			"cantidad":    cantidad,
+			"subtotal":    subtotal,
+		})
+	}
+	return resultado, rows.Err()
+}
+
+// --- AUDITORÍA ---
+
+func (r *SQLiteRepository) GetAuditLogs() ([]domain.AuditLog, error) {
+	rows, err := r.db.Query(`
+		SELECT a.id, COALESCE(a.user_id,0), COALESCE(u.username,''), COALESCE(a.action,''),
+		       COALESCE(a.details,''), COALESCE(a.created_at,'')
+		FROM audit_logs a
+		LEFT JOIN users u ON a.user_id = u.id
+		ORDER BY a.id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	logs := []domain.AuditLog{}
 	for rows.Next() {
 		var l domain.AuditLog
 		if err := rows.Scan(&l.ID, &l.UserID, &l.Username, &l.Action, &l.Details, &l.CreatedAt); err != nil {
@@ -395,23 +661,10 @@ func (r *SQLiteRepository) GetAuditLogs() ([]domain.AuditLog, error) {
 	return logs, rows.Err()
 }
 
-// UpdateOrderStatus actualiza el estado de un pedido.
-func (r *SQLiteRepository) DeleteOrder(id int) error {
-	if _, err := r.db.Exec(`DELETE FROM order_items WHERE order_id = ?`, id); err != nil {
-		return err
-	}
-	_, err := r.db.Exec(`DELETE FROM orders WHERE id = ?`, id)
-	return err
-}
-
-func (r *SQLiteRepository) UpdateOrderStatus(id int, status string) error {
-	_, err := r.db.Exec(`UPDATE orders SET status = ? WHERE id = ?`, status, id)
-	return err
-}
-
-func (r *SQLiteRepository) LogAudit(userId int, action, details string) error {
-	_, err := r.db.Exec(`INSERT INTO audit_logs (user_id, action, details, created_at) VALUES (?, ?, ?, ?)`,
-		userId, action, details, time.Now().Format("2006-01-02 15:04:05"))
+func (r *SQLiteRepository) LogAudit(userID int, action, details string) error {
+	_, err := r.db.Exec(
+		`INSERT INTO audit_logs (user_id, action, details, created_at) VALUES (?, ?, ?, ?)`,
+		userID, action, details, time.Now().Format("2006-01-02 15:04:05"))
 	return err
 }
 
@@ -419,7 +672,9 @@ func (r *SQLiteRepository) LogAudit(userId int, action, details string) error {
 
 func HashPassword(password string) (string, error) {
 	bytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	return string(bytes), nil
 }
 

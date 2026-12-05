@@ -1,16 +1,52 @@
-import type { DailySummary, Order, OrderItem, Product, User } from './types';
+import type { AuditLog, DailySummary, Order, OrderItem, Product, User } from './types';
+
+const TOKEN_KEY = 'mp_token';
+
+export function setAuthToken(token?: string) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+export function getAuthToken(): string {
+  return localStorage.getItem(TOKEN_KEY) || '';
+}
+
+export function clearAuthToken() {
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+function authHeaders(): Record<string, string> {
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
     ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders(),
+      ...(init?.headers || {}),
+    },
   });
+
   if (!res.ok) {
     const text = await res.text();
+    if (res.status === 401 && getAuthToken()) {
+      clearAuthToken();
+      localStorage.removeItem('mp_user');
+      window.dispatchEvent(new Event('mp:unauthorized'));
+    }
     throw new Error(text || `Error HTTP ${res.status}`);
   }
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
+
+const todayKey = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 export const api = {
   getProducts: () => request<Product[]>('/api/products'),
@@ -22,17 +58,53 @@ export const api = {
   deleteOrder: (id: number) =>
     request<{ success: boolean }>(`/api/orders?id=${id}`, { method: 'DELETE' }),
   updateOrderStatus: (id: number, status: string) =>
-    request<{ success: boolean }>('/api/orders/status', {
+    request<{ success: boolean; status: string }>('/api/orders/status', {
       method: 'POST',
       body: JSON.stringify({ id, status }),
     }),
-  getSummary: () => request<DailySummary>('/api/orders/summary'),
+  getSummary: (date?: string) =>
+    request<DailySummary>(`/api/orders/summary${date ? `?date=${encodeURIComponent(date)}` : ''}`),
   login: (username: string, password: string) =>
     request<User>('/api/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
+  logout: () => request<void>('/api/logout', { method: 'POST' }),
   authStatus: () => request<{ has_users: boolean }>('/api/auth/status'),
   setupAdmin: (username: string, password: string) =>
     request<User>('/api/auth/setup', { method: 'POST', body: JSON.stringify({ username, password }) }),
-  createUser: (payload: { admin_username: string; admin_password: string; username: string; password: string; role: string }) =>
-    request<User>('/api/users', { method: 'POST', body: JSON.stringify(payload) }),
+  createUser: (payload: {
+    admin_username: string;
+    admin_password: string;
+    username: string;
+    password: string;
+    role: string;
+  }) => request<User>('/api/users', { method: 'POST', body: JSON.stringify(payload) }),
   getNetwork: () => request<{ ip: string; url: string }>('/api/network'),
+  getAudit: () => request<AuditLog[]>('/api/audit'),
+  updateProduct: (product: Product) =>
+    request<Product>(`/api/productos/editar/${encodeURIComponent(product.id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(product),
+    }),
+  deactivateProduct: (id: string) =>
+    request<{ success: boolean }>(`/api/productos/desactivar/${encodeURIComponent(id)}`, {
+      method: 'POST',
+    }),
+  exportCierre: async (date?: string) => {
+    const day = date || todayKey();
+    const res = await fetch(`/api/orders/export?date=${encodeURIComponent(day)}`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text || `Error HTTP ${res.status}`);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `cierre_${day}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  },
 };

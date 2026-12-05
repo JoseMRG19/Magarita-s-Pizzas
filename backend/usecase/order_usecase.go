@@ -12,6 +12,8 @@ func NewOrderUseCase(r domain.Repository) *OrderUseCase {
 	return &OrderUseCase{repo: r}
 }
 
+// --- PRODUCTOS ---
+
 func (uc *OrderUseCase) GetProducts() ([]domain.Product, error) {
 	return uc.repo.GetProducts()
 }
@@ -20,8 +22,26 @@ func (uc *OrderUseCase) SeedInitialProducts(products []domain.Product) error {
 	return uc.repo.SeedProducts(products)
 }
 
+func (uc *OrderUseCase) CrearProducto(producto domain.Product) error {
+	return uc.repo.CreateProduct(producto)
+}
+
+func (uc *OrderUseCase) EditarProducto(producto domain.Product) error {
+	return uc.repo.UpdateProduct(producto)
+}
+
+func (uc *OrderUseCase) DesactivarProducto(id string) error {
+	return uc.repo.DesactivarProducto(id)
+}
+
+// --- PEDIDOS ---
+
 func (uc *OrderUseCase) GetOrders() ([]domain.Order, error) {
 	return uc.repo.GetOrders()
+}
+
+func (uc *OrderUseCase) GetOrderByID(id int) (domain.Order, error) {
+	return uc.repo.GetOrderByID(id)
 }
 
 func (uc *OrderUseCase) CreateOrder(order domain.Order) (domain.Order, error) {
@@ -40,36 +60,20 @@ func (uc *OrderUseCase) UpdateStatus(id int, status string) error {
 	return uc.repo.UpdateOrderStatus(id, status)
 }
 
-// --- MÉTODOS DE PRODUCTOS ---
-
-func (uc *OrderUseCase) CrearProducto(producto domain.Product) error {
-	return uc.repo.CreateProduct(producto)
+func (uc *OrderUseCase) GetDailySummary(date string) (domain.DailySummary, error) {
+	return uc.repo.GetDailySummary(date)
 }
 
-func (uc *OrderUseCase) EditarProducto(id string, nombre string, active bool) error {
-	return uc.repo.UpdateProductPrice(id, nombre, active)
-}
-
-func (uc *OrderUseCase) DesactivarProducto(id string) error {
-	return uc.repo.DesactivarProducto(id)
-}
-
-// --- MÉTODOS DE VENTAS Y USUARIOS ---
-
-func (uc *OrderUseCase) RegistrarVenta(userID int, total float64, items []domain.OrderItem) (int, error) {
-	return uc.repo.RegistrarVenta(userID, total, items)
-}
+// --- VENTAS ---
 
 func (uc *OrderUseCase) ListarVentasConDetalle() ([]map[string]interface{}, error) {
 	return uc.repo.ListarVentasConDetalle()
 }
 
+// --- USUARIOS ---
+
 func (uc *OrderUseCase) Authenticate(username, password string) (domain.User, error) {
 	return uc.repo.Authenticate(username, password)
-}
-
-func (uc *OrderUseCase) SeedUsers() error {
-	return uc.repo.SeedUsers()
 }
 
 func (uc *OrderUseCase) HasUsers() (bool, error) {
@@ -80,10 +84,10 @@ func (uc *OrderUseCase) CreateUser(username, password, role string) (domain.User
 	return uc.repo.CreateUser(username, password, role)
 }
 
-// --- MÉTODOS DE AUDITORÍA ---
+// --- AUDITORÍA ---
 
-func (uc *OrderUseCase) LogAudit(userId int, action, details string) error {
-	return uc.repo.LogAudit(userId, action, details)
+func (uc *OrderUseCase) LogAudit(userID int, action, details string) error {
+	return uc.repo.LogAudit(userID, action, details)
 }
 
 func (uc *OrderUseCase) GetAuditLogs() ([]domain.AuditLog, error) {

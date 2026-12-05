@@ -1,27 +1,64 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { isMobile as isMobileDevice } from 'react-device-detect';
-import { api } from './api';
-import type { CartItem, DailySummary, Order, Product, User } from './types';
+import { api, clearAuthToken, setAuthToken } from './api';
+import type { AuditLog, CartItem, DailySummary, Order, Product, User } from './types';
 
 const BORDE = [8000, 12000, 15000, 17000, 20000];
 const CATS = ['Todo', 'Tradicionales', 'Especiales', 'Súper Especiales', 'Lasañas', 'Calzones', 'Bebidas'];
 
+const STATUS_LABELS: Record<string, string> = {
+  pending: '🍳 En cocina',
+  ready: '✅ Listo',
+  delivered: '📦 Entregado',
+};
+
+const STATUS_NEXT: Record<string, string> = {
+  pending: 'ready',
+  ready: 'delivered',
+  delivered: 'pending',
+};
+
+const STATUS_ACTION: Record<string, string> = {
+  pending: '✅ Listo',
+  ready: '📦 Entregado',
+  delivered: '↩️ Reabrir',
+};
+
 const cop = (n: number) => '$' + Math.round(n).toLocaleString('es-CO');
 const calcUnit = (p: Product, si: number, b: boolean) => p.sizes[si].price + (b && p.borde ? (BORDE[si] || 0) : 0);
+const localDateKey = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 type Mode = 'pc' | 'mob';
-type QFilter = 'all' | 'pending' | 'done';
+type QFilter = 'all' | 'pending' | 'ready' | 'delivered';
 
 type ModalState =
   | { type: 'none' }
   | { type: 'ticket'; order: Order }
   | { type: 'excel'; summary: DailySummary }
-  | { type: 'qr' };
+  | { type: 'qr' }
+  | { type: 'products' }
+  | { type: 'audit' };
 
 export default function App() {
   const [user, setUser] = useState<User | null>(() => {
-    try { const raw = localStorage.getItem('mp_user'); return raw ? JSON.parse(raw) as User : null; } catch { return null; }
+    try {
+      const raw = localStorage.getItem('mp_user');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as User;
+      // Sesiones antiguas (sin token) deben volver a iniciar sesión.
+      if (!parsed?.token || !localStorage.getItem('mp_token')) {
+        localStorage.removeItem('mp_user');
+        localStorage.removeItem('mp_token');
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
   });
   const [hasUsers, setHasUsers] = useState<boolean | null>(null);
   const [loginUser, setLoginUser] = useState('');
@@ -78,6 +115,18 @@ export default function App() {
       .catch(() => setHasUsers(true));
   }, []);
 
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setUser(null);
+      setOrders([]);
+      setProducts([]);
+      setSummary(null);
+      setLoginError('La sesión expiró. Inicia sesión nuevamente.');
+    };
+    window.addEventListener('mp:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('mp:unauthorized', onUnauthorized);
+  }, []);
+
   const loadAll = async () => {
     try {
       setLoading(true);
@@ -110,6 +159,7 @@ export default function App() {
     try {
       const u = await api.login(loginUser.trim(), loginPass);
       setUser(u);
+      setAuthToken(u.token);
       localStorage.setItem('mp_user', JSON.stringify(u));
       setLoginPass('');
     } catch (err) {
@@ -127,6 +177,7 @@ export default function App() {
       const u = await api.setupAdmin(setupUser.trim(), setupPass);
       setUser(u);
       setHasUsers(true);
+      setAuthToken(u.token);
       localStorage.setItem('mp_user', JSON.stringify(u));
       setSetupPass('');
     } catch (err) {
@@ -137,11 +188,14 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    void api.logout().catch(() => {});
     setUser(null);
+    clearAuthToken();
     localStorage.removeItem('mp_user');
     setCart([]);
     setOrders([]);
     setProducts([]);
+    setSummary(null);
   };
 
   const handleCreateUser = async (e: FormEvent) => {
@@ -234,6 +288,7 @@ export default function App() {
     if (!cart.length) return;
     const now = new Date();
     const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const current = editingOrderId ? orders.find((o) => o.id === editingOrderId) : null;
     const payload = {
       user_id: user?.id ?? 1,
       time,
@@ -242,7 +297,7 @@ export default function App() {
       client: client.trim() || 'Cliente Mostrador',
       addr: addr.trim(),
       pay,
-      status: 'pending',
+      status: current?.status || 'pending',
       total: cartTotal,
       items: cart.map((c) => ({
         product_id: c.productId,
@@ -269,18 +324,19 @@ export default function App() {
       setAddr('');
       setEditingOrderId(null);
       setMobSheet(false);
-      window.location.reload();
+      await loadAll();
     } catch (e) {
       showToast(`Error: ${e instanceof Error ? e.message : 'no se pudo guardar el pedido'}`);
     }
   };
 
-  const toggleOrderStatus = async (order: Order) => {
-    const next = order.status === 'pending' ? 'done' : 'pending';
+  const advanceOrderStatus = async (order: Order) => {
+    const next = STATUS_NEXT[order.status] || 'pending';
     try {
       await api.updateOrderStatus(order.id, next);
       setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, status: next } : o)));
       api.getSummary().then(setSummary).catch(() => {});
+      showToast(`Pedido #${String(order.id).padStart(4, '0')}: ${STATUS_LABELS[next] || next}`);
     } catch (e) {
       showToast(`Error: ${e instanceof Error ? e.message : 'no se pudo actualizar'}`);
     }
@@ -324,9 +380,11 @@ export default function App() {
     return hay.includes(q);
   });
   const pendingCount = (orders || []).filter((o) => o.status === 'pending').length;
+  const activeCount = (orders || []).filter((o) => o.status !== 'delivered').length;
 
   const daily = useMemo(() => {
-    const safe = orders || [];
+    const today = localDateKey();
+    const safe = (orders || []).filter((o) => (o.created_at || '').slice(0, 10) === today);
     const sums: Record<string, number> = { Efectivo: 0, Transferencia: 0, Tarjeta: 0 };
     for (const o of safe) sums[o.pay] = (sums[o.pay] || 0) + o.total;
     const grand = Object.values(sums).reduce((a, b) => a + b, 0);
@@ -400,6 +458,8 @@ export default function App() {
         <div className="top-actions">
           <span className="btn-top">👤 {user?.username} ({user?.role === 'waiter' ? 'mesero' : user?.role})</span>
           {user?.role === 'admin' && <button className="btn-top" onClick={() => { setNewUserMsg(''); setShowCreateUser(true); }}>➕ Usuario</button>}
+          {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'products' })}>🍕 Productos</button>}
+          {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'audit' })}>📜 Auditoría</button>}
           <button className="btn-top" onClick={() => setModal({ type: 'qr' })}><span className="dot-live"></span> QR Móvil</button>
           {user?.role === 'admin' && <button className="btn-top excel" onClick={openExcel}>📊 Cierre Caja</button>}
           <button className="btn-top" onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}>🌓</button>
@@ -416,9 +476,9 @@ export default function App() {
             <span style={{ fontSize: 12, color: 'var(--muted)' }}>{pendingCount} en cocina</span>
           </div>
           <div className="queue-filters">
-            {(['all', 'pending', 'done'] as QFilter[]).map((f) => (
+            {(['all', 'pending', 'ready', 'delivered'] as QFilter[]).map((f) => (
               <button key={f} className={`q-tab ${qFilter === f ? 'active' : ''}`} onClick={() => setQFilter(f)}>
-                {f === 'all' ? 'Todos' : f === 'pending' ? 'Cocina' : 'Listos'}
+                {f === 'all' ? 'Todos' : STATUS_LABELS[f] || f}
               </button>
             ))}
           </div>
@@ -427,7 +487,7 @@ export default function App() {
           </div>
           <div className="panel-body">
             {visibleOrders.map((o) => (
-              <OrderCard key={o.id} order={o} onTicket={() => setModal({ type: 'ticket', order: o })} onToggle={() => toggleOrderStatus(o)} onEdit={() => startEditOrder(o)} onDelete={user?.role === 'admin' ? () => deleteOrder(o) : undefined} showUser={user?.role === 'admin'} />
+              <OrderCard key={o.id} order={o} onTicket={() => setModal({ type: 'ticket', order: o })} onToggle={() => advanceOrderStatus(o)} onEdit={() => startEditOrder(o)} onDelete={user?.role === 'admin' ? () => deleteOrder(o) : undefined} showUser={user?.role === 'admin'} />
             ))}
             {!visibleOrders.length && <p style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: 20 }}>No hay pedidos.</p>}
           </div>
@@ -484,7 +544,7 @@ export default function App() {
           </div>
           <div className="queue-filters" style={{ padding: '8px 10px', borderBottom: '1px solid var(--line)' }}>
             <button className={`q-tab ${mobTab === 'menu' ? 'active' : ''}`} onClick={() => setMobTab('menu')}>🍕 Menú</button>
-            <button className={`q-tab ${mobTab === 'orders' ? 'active' : ''}`} onClick={() => setMobTab('orders')}>📋 Pedidos ({pendingCount})</button>
+            <button className={`q-tab ${mobTab === 'orders' ? 'active' : ''}`} onClick={() => setMobTab('orders')}>📋 Pedidos ({activeCount})</button>
           </div>
 
           {mobTab === 'menu' ? (
@@ -537,9 +597,9 @@ export default function App() {
           ) : (
             <div className="panel-body" style={{ padding: 10 }}>
               <div className="queue-filters" style={{ padding: 0, marginBottom: 8 }}>
-                {(['all', 'pending', 'done'] as QFilter[]).map((f) => (
+                {(['all', 'pending', 'ready', 'delivered'] as QFilter[]).map((f) => (
                   <button key={f} className={`q-tab ${qFilter === f ? 'active' : ''}`} onClick={() => setQFilter(f)}>
-                    {f === 'all' ? 'Todos' : f === 'pending' ? 'Cocina' : 'Listos'}
+                    {f === 'all' ? 'Todos' : STATUS_LABELS[f] || f}
                   </button>
                 ))}
               </div>
@@ -547,7 +607,7 @@ export default function App() {
                 <input className="search-input" placeholder="🔍 Buscar por nombre, ID o pizza..." value={orderSearch} onChange={(e) => setOrderSearch(e.target.value)} />
               </div>
               {visibleOrders.map((o) => (
-                <OrderCard key={o.id} order={o} onTicket={() => setModal({ type: 'ticket', order: o })} onToggle={() => toggleOrderStatus(o)} onEdit={() => startEditOrder(o)} onDelete={user?.role === 'admin' ? () => deleteOrder(o) : undefined} showUser={user?.role === 'admin'} />
+                <OrderCard key={o.id} order={o} onTicket={() => setModal({ type: 'ticket', order: o })} onToggle={() => advanceOrderStatus(o)} onEdit={() => startEditOrder(o)} onDelete={user?.role === 'admin' ? () => deleteOrder(o) : undefined} showUser={user?.role === 'admin'} />
               ))}
               {!visibleOrders.length && <p style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: 20 }}>No hay pedidos.</p>}
             </div>
@@ -573,6 +633,8 @@ export default function App() {
             {modal.type === 'ticket' && <TicketModal order={modal.order} onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'excel' && <ExcelModal summary={modal.summary} ordersCount={(orders || []).length} onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'qr' && <QrModal onClose={() => setModal({ type: 'none' })} />}
+            {modal.type === 'products' && <ProductsModal products={products} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
+            {modal.type === 'audit' && <AuditModal onClose={() => setModal({ type: 'none' })} />}
           </div>
         </div>
       )}
@@ -717,9 +779,10 @@ function CheckoutBox(props: {
 
 function OrderCard({ order: o, onTicket, onToggle, onEdit, onDelete, showUser }: { order: Order; onTicket: () => void; onToggle: () => void; onEdit: () => void; onDelete?: () => void; showUser?: boolean }) {
   return (
-    <div className={`order-card ${o.status === 'done' ? 'done' : ''}`}>
+    <div className={`order-card status-${o.status}`}>
       <div className="order-top">
         <span className="order-num">#{String(o.id).padStart(4, '0')}</span>
+        <span className={`status-pill status-${o.status}`}>{STATUS_LABELS[o.status] || o.status}</span>
         <span className="src-badge">{o.source} · {o.time}</span>
       </div>
       <div className="order-meta">{o.delivery} · {o.client} {o.addr ? `(${o.addr})` : ''}</div>
@@ -738,8 +801,8 @@ function OrderCard({ order: o, onTicket, onToggle, onEdit, onDelete, showUser }:
           <button className="btn-xs" onClick={onEdit}>✏️ Editar</button>
           <button className="btn-xs" onClick={onTicket}>🖨️ Ticket</button>
           {onDelete && <button className="btn-xs" style={{ background: '#7a1b1b', color: '#fff' }} onClick={onDelete}>🗑️</button>}
-          <button className={`btn-xs ${o.status === 'pending' ? 'ok' : ''}`} onClick={onToggle}>
-            {o.status === 'pending' ? '✅ Listo' : '↩️ Reabrir'}
+          <button className={`btn-xs ${o.status !== 'delivered' ? 'ok' : ''}`} onClick={onToggle}>
+            {STATUS_ACTION[o.status] || '✅ Listo'}
           </button>
         </div>
       </div>
@@ -816,9 +879,27 @@ function TicketModal({ order: o, onClose }: { order: Order; onClose: () => void 
 function ExcelModal({ summary, ordersCount, onClose }: { summary: DailySummary; ordersCount: number; onClose: () => void }) {
   const sums = summary.by_payment || {};
   const grand = summary.total_sales || 0;
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+
+  const handleExport = async () => {
+    setExporting(true);
+    setExportError('');
+    try {
+      await api.exportCierre(summary.date);
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : 'No se pudo exportar');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <>
       <h3>📊 Cierre de Caja Diario</h3>
+      <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: -6 }}>
+        Fecha: <b>{summary.date || localDateKey()}</b>
+      </p>
       <table className="excel-table">
         <tbody>
           <tr><th>Método de Pago</th><th>Total Recaudado</th></tr>
@@ -828,7 +909,151 @@ function ExcelModal({ summary, ordersCount, onClose }: { summary: DailySummary; 
           <tr><th>TOTAL DEL DÍA ({summary.total_orders || ordersCount} pedidos)</th><th>{cop(grand)}</th></tr>
         </tbody>
       </table>
+      {exportError && <div className="login-error">{exportError}</div>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <button className="btn-xs ok" onClick={handleExport} disabled={exporting}>
+          {exporting ? 'Exportando...' : '⬇️ Exportar CSV'}
+        </button>
+        <button className="btn-xs" onClick={onClose}>Cerrar</button>
+      </div>
+    </>
+  );
+}
+
+function ProductsModal({ products, onClose, onSaved }: { products: Product[]; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [selectedId, setSelectedId] = useState(products[0]?.id || '');
+  const product = products.find((p) => p.id === selectedId);
+  const [name, setName] = useState('');
+  const [active, setActive] = useState(true);
+  const [prices, setPrices] = useState<string[]>([]);
+  const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!product) return;
+    setName(product.name);
+    setActive(product.active !== false);
+    setPrices(product.sizes.map((s) => String(s.price)));
+    setMessage('');
+  }, [selectedId, products]);
+
+  if (!products.length) {
+    return (
+      <>
+        <h3>🍕 Productos</h3>
+        <p style={{ color: 'var(--muted)' }}>No hay productos cargados.</p>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button className="btn-xs" onClick={onClose}>Cerrar</button>
+        </div>
+      </>
+    );
+  }
+
+  const save = async () => {
+    if (!product) return;
+    setSaving(true);
+    setMessage('');
+    try {
+      await api.updateProduct({
+        ...product,
+        name: name.trim(),
+        active,
+        sizes: product.sizes.map((size, index) => ({
+          ...size,
+          price: Number(prices[index]) || 0,
+        })),
+      });
+      await onSaved();
+      setMessage('✅ Producto actualizado');
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'No se pudo guardar');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <h3>🍕 Editar producto</h3>
+      <div className="login-form">
+        <div>
+          <label>Producto</label>
+          <select className="field" value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
+            {products.map((p) => (
+              <option key={p.id} value={p.id}>{p.cat} · {p.name}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label>Nombre</label>
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="product-prices">
+          {product?.sizes.map((size, index) => (
+            <div key={size.name + index}>
+              <label>{size.name}</label>
+              <input
+                className="field"
+                type="number"
+                min={0}
+                value={prices[index] ?? ''}
+                onChange={(e) => setPrices((prev) => prev.map((value, i) => (i === index ? e.target.value : value)))}
+              />
+            </div>
+          ))}
+        </div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+          Producto activo
+        </label>
+        {message && <div className={message.startsWith('✅') ? 'login-error ok' : 'login-error'}>{message}</div>}
+      </div>
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <button className="btn-xs" onClick={onClose}>Cerrar</button>
+        <button className="btn-xs ok" onClick={save} disabled={saving || !name.trim()}>
+          {saving ? 'Guardando...' : '💾 Guardar cambios'}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function AuditModal({ onClose }: { onClose: () => void }) {
+  const [logs, setLogs] = useState<AuditLog[]>([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api.getAudit()
+      .then(setLogs)
+      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudo cargar la auditoría'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  return (
+    <>
+      <h3>📜 Auditoría</h3>
+      {loading && <p style={{ color: 'var(--muted)' }}>Cargando...</p>}
+      {error && <div className="login-error">{error}</div>}
+      {!loading && !logs.length && <p style={{ color: 'var(--muted)' }}>Sin registros todavía.</p>}
+      {!!logs.length && (
+        <div className="audit-scroll">
+          <table className="excel-table audit-table">
+            <tbody>
+              <tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr>
+              {logs.map((log) => (
+                <tr key={log.id}>
+                  <td>{log.created_at}</td>
+                  <td>{log.username || '—'}</td>
+                  <td>{log.action}</td>
+                  <td>{log.details}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
         <button className="btn-xs" onClick={onClose}>Cerrar</button>
       </div>
     </>

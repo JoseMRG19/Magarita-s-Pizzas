@@ -665,3 +665,45 @@
 .login-error { background: rgba(197,40,31,.15); border: 1px solid rgba(197,40,31,.45); color: #ff8e88; padding: 10px 12px; border-radius: 10px; font-size: 13px; }
 .login-submit { width: 100%; background: var(--red); color: #fff; border: 0; border-radius: 10px; padding: 12px; font-weight: 700; font-size: 15px; }
 .login-submit:disabled { opacity: .6; cursor: not-allowed; }
+
+/* --- Estados de pedido, productos y auditoría --- */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.status-pill.status-pending { background: rgba(245, 158, 11, .16); border-color: rgba(245, 158, 11, .45); color: #fbbf24; }
+.status-pill.status-ready { background: rgba(34, 197, 94, .16); border-color: rgba(34, 197, 94, .45); color: #7ee2a0; }
+.status-pill.status-delivered { background: rgba(148, 163, 184, .16); border-color: rgba(148, 163, 184, .45); color: #cbd5e1; }
+
+.order-card.status-ready { border-color: rgba(34, 197, 94, .45); }
+.order-card.status-delivered { opacity: .78; }
+.order-card .order-top { gap: 8px; flex-wrap: wrap; }
+
+.product-prices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+}
+.product-prices label { display: block; font-size: 12px; margin-bottom: 4px; }
+.product-prices .field { width: 100%; }
+
+.audit-scroll { max-height: 340px; overflow: auto; }
+.audit-table td { font-size: 12px; vertical-align: top; }
+.audit-table td:last-child { max-width: 280px; word-break: break-word; }
+
+.login-error.ok {
+  background: rgba(31, 168, 85, .15);
+  border-color: rgba(31, 168, 85, .45);
+  color: #7ee2a0;
+}
+
+@media (max-width: 1400px) {
+  .top-actions { flex-wrap: wrap; justify-content: flex-end; }
+}

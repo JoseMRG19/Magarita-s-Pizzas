@@ -8,6 +8,14 @@ frontend/node_modules/
 
 # Base de datos local (solo versionarías el esquema si fuera necesario, dejamos vacío por ahora)
 margaritas.db
+margaritas.db-wal
+margaritas.db-shm
+test-run.db*
+
+# Distribución y licenciamiento
+release/
+*.lic
+license_private.key
 
 # Windows
 Thumbs.db

@@ -43,6 +43,7 @@ export interface Order {
 }
 
 export interface DailySummary {
+  date?: string;
   total_orders: number;
   total_sales: number;
   by_payment: Record<string, number>;
@@ -52,6 +53,16 @@ export interface User {
   id: number;
   username: string;
   role: string;
+  token?: string;
+}
+
+export interface AuditLog {
+  id: number;
+  user_id: number;
+  username: string;
+  action: string;
+  details: string;
+  created_at: string;
 }
 
 export interface CartItem {
