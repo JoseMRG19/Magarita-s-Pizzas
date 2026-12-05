@@ -87,13 +87,21 @@ npm run dev
 ## Compilar el ejecutable de distribución
 
 ```powershell
-cd "D:\Proyecto Margarita's pizza\frontend"
-npm run build
-
 cd "D:\Proyecto Margarita's pizza"
-New-Item -ItemType Directory -Force release | Out-Null
-go build -trimpath -ldflags "-s -w" -o "release\MargaritasPOS.exe" .
+powershell -ExecutionPolicy Bypass -File build.ps1
 ```
+
+El script:
+
+1. Genera `frontend/public/icon.png` y `assets/icon.ico` desde `assets/logo.png`.
+2. Genera el recurso de ícono de Windows (`rsrc_windows_amd64.syso`).
+3. Compila el frontend (`npm run build`).
+4. Corre los tests de Go.
+5. Crea `release\MargaritasPOS.exe` con el ícono incrustado.
+
+Parámetros opcionales: `-SkipTests` y `-SkipFrontend` (este último solo si ya compilaste el frontend).
+
+> Para cambiar el logo, reemplaza `assets/logo.png` por la versión en alta resolución (ideal 512×512 o más) y vuelve a ejecutar `build.ps1`.
 
 Resultado: **`release\MargaritasPOS.exe`** (un solo archivo, ~11 MB). En el PC destino:
 
