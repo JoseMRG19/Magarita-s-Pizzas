@@ -669,7 +669,7 @@
     background: #fff;
     color: #111;
     font-family: "Courier New", Courier, monospace;
-    width: 280px;
+    width: min(280px, 100%);
     margin: 0 auto 14px;
     padding: 16px 14px;
     border-radius: 4px;
@@ -709,20 +709,7 @@
     z-index: 60;
   }
 
-  @media (max-width: 640px) {
-    .modal-box { padding: 14px; max-height: 92vh; }
-    .modal-box h3 { font-size: 20px; }
-    .product-prices { grid-template-columns: 1fr; }
-  }
-
-  @media (max-width: 1024px) {
-    body { height: auto; overflow: auto; }
-    .desktop-layout { grid-template-columns: 1fr; overflow: visible; }
-    .panel { border-right: 0; border-bottom: 1px solid var(--line); max-height: none; }
-  }
-
-
-#root { height: 100vh; display: flex; flex-direction: column; }
+#root { min-height: 100vh; display: flex; flex-direction: column; }
 
 
 .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at top, #221d1a 0%, #0b0b0c 60%); }
@@ -766,7 +753,7 @@
 .product-prices label { display: block; font-size: 12px; margin-bottom: 4px; }
 .product-prices .field { width: 100%; }
 
-.audit-scroll { max-height: 340px; overflow: auto; }
+.audit-scroll { max-height: 340px; overflow: auto; overflow-x: auto; }
 .audit-table td { font-size: 12px; vertical-align: top; }
 .audit-table td:last-child { max-width: 280px; word-break: break-word; }
 
@@ -776,6 +763,85 @@
   color: #7ee2a0;
 }
 
+/* Utilidades responsive */
+.table-wrap { width: 100%; overflow-x: auto; }
+.menu-grid, .phone-grid { min-width: 0; }
+.order-items div span { min-width: 0; overflow-wrap: anywhere; }
+.order-meta { overflow-wrap: anywhere; }
+
+/* <= 1400px (laptops / 1366 ancho) */
 @media (max-width: 1400px) {
+  .desktop-layout { grid-template-columns: 300px minmax(0, 1fr) 320px; }
   .top-actions { flex-wrap: wrap; justify-content: flex-end; }
+}
+
+/* <= 1280px (720p/HD común) */
+@media (max-width: 1280px) {
+  .desktop-layout { grid-template-columns: 280px minmax(0, 1fr) 300px; }
+  .panel-head h2 { font-size: 18px; }
+  .p-name { font-size: 17px; }
+  .total-row .big-num { font-size: 24px; }
+}
+
+/* <= 1100px (PC pequeña) */
+@media (max-width: 1100px) {
+  .desktop-layout { grid-template-columns: 260px minmax(0, 1fr) 290px; }
+  .menu-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  .btn-top { padding: 6px 10px; font-size: 12px; }
+}
+
+/* <= 1024px (tablet / ventana pequeña): apilar paneles */
+@media (max-width: 1024px) {
+  body { height: auto; overflow: auto; }
+  #root { min-height: 100vh; height: auto; }
+  .desktop-layout {
+    grid-template-columns: 1fr;
+    overflow: visible;
+    min-height: auto;
+  }
+  .panel {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    min-height: auto;
+  }
+  .panel-body { max-height: none; overflow: visible; }
+  .topbar { align-items: flex-start; }
+  .brand-mini { width: 100%; justify-content: space-between; }
+  .top-actions { width: 100%; justify-content: flex-start; }
+}
+
+/* <= 768px (móvil / mesera) */
+@media (max-width: 768px) {
+  .topbar { padding: 10px 12px; gap: 8px; }
+  .brand-mini .logo-txt { font-size: 20px; }
+  .btn-top { font-size: 12px; padding: 7px 9px; }
+  .menu-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  .modal-box { padding: 14px; max-height: 92vh; }
+  .modal-box h3 { font-size: 20px; }
+  .product-prices { grid-template-columns: 1fr; }
+  .order-foot { flex-direction: column; align-items: flex-start; }
+  .order-btns { width: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+}
+
+/* <= 560px (teléfonos pequeños) */
+@media (max-width: 560px) {
+  .login-wrap { padding: 14px; }
+  .login-card { padding: 20px; }
+  .menu-grid { grid-template-columns: 1fr; }
+  .phone-grid { grid-template-columns: 1fr; }
+  .seg-group { flex-wrap: wrap; }
+  .seg-btn { min-width: calc(50% - 5px); }
+  .total-row { gap: 8px; }
+  .total-row .big-num { font-size: 24px; }
+  .confirm-actions { flex-direction: column; }
+  .confirm-actions .btn-xs { width: 100%; }
+}
+
+/* Altura baja (720p/ventanas pequeñas): evitar cortes */
+@media (max-height: 760px) and (min-width: 1025px) {
+  .panel-head { padding: 10px 12px; }
+  .panel-body { padding: 10px; }
+  .checkout-box { padding: 10px; gap: 6px; }
+  .order-card { padding: 10px; margin-bottom: 8px; }
+  .btn-submit { padding: 10px; }
 }

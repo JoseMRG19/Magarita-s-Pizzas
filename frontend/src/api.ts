@@ -37,7 +37,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
       localStorage.removeItem('mp_user');
       window.dispatchEvent(new Event('mp:unauthorized'));
     }
-    throw new Error(text || `Error HTTP ${res.status}`);
+    throw new Error(text || 'Ocurrió un error. Intenta de nuevo.');
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -52,7 +52,8 @@ export const api = {
   getProducts: () => request<Product[]>('/api/products'),
   getCategories: () => request<Category[]>('/api/categories'),
   createCategory: (name: string) => request<Category>('/api/categories', { method: 'POST', body: JSON.stringify({ name }) }),
-  getOrders: () => request<Order[]>('/api/orders'),
+  deleteCategory: (id: number) => request<{ success: boolean }>(`/api/categories/${id}`, { method: 'DELETE' }),
+  getOrders: (date?: string) => request<Order[]>(`/api/orders${date ? `?date=${encodeURIComponent(date)}` : ''}`),
   createOrder: (order: Partial<Order> & { items: OrderItem[] }) =>
     request<Order>('/api/orders', { method: 'POST', body: JSON.stringify(order) }),
   updateOrder: (order: Partial<Order> & { id: number; items: OrderItem[] }) =>
@@ -102,7 +103,7 @@ export const api = {
     });
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(text || `Error HTTP ${res.status}`);
+      throw new Error(text || 'Ocurrió un error. Intenta de nuevo.');
     }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);

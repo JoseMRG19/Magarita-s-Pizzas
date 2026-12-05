@@ -35,6 +35,7 @@ export interface Order {
   delivery: string;
   delivery_fee?: number;
   client: string;
+  phone?: string;
   addr: string;
   pay: string;
   status: string;

@@ -34,6 +34,8 @@ const calcUnit = (p: Product, si: number, b: boolean) => {
 };
 const localDateKey = () => {
   const d = new Date();
+  // Día operativo: inicia a las 12:00 pm.
+  if (d.getHours() < 12) d.setDate(d.getDate() - 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
@@ -47,6 +49,7 @@ type ModalState =
   | { type: 'qr' }
   | { type: 'products' }
   | { type: 'categories' }
+  | { type: 'history' }
   | { type: 'audit' };
 
 export default function App() {
@@ -99,6 +102,7 @@ export default function App() {
   const [deliveryFee, setDeliveryFee] = useState('');
   const [pay, setPay] = useState('Efectivo');
   const [client, setClient] = useState('');
+  const [phone, setPhone] = useState('');
   const [addr, setAddr] = useState('');
   const [mobSheet, setMobSheet] = useState(false);
   const [mobTab, setMobTab] = useState<'menu' | 'orders'>('menu');
@@ -113,6 +117,7 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [confirmDialog, setConfirmDialog] = useState<{ title: string; text: string; confirmLabel: string; danger?: boolean; onConfirm: () => void } | null>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -288,6 +293,7 @@ export default function App() {
     setDeliveryFee(order.delivery_fee ? String(order.delivery_fee) : '');
     setPay(order.pay || 'Efectivo');
     setClient(order.client || '');
+    setPhone(order.phone || '');
     setAddr(order.addr || '');
     setCart((order.items || []).map((i) => ({
       key: `${i.product_id}-${i.size}-${i.borde ? 'b' : 'n'}-${Math.random()}`,
@@ -306,6 +312,7 @@ export default function App() {
     setEditingOrderId(null);
     setCart([]);
     setClient('');
+    setPhone('');
     setAddr('');
     setDelivery('Domicilio');
     setDeliveryFee('');
@@ -328,6 +335,7 @@ export default function App() {
       delivery,
       delivery_fee: deliveryFeeNum,
       client: client.trim() || 'Cliente Mostrador',
+      phone: phone.trim(),
       addr: addr.trim(),
       pay,
       status: current?.status || 'pending',
@@ -354,6 +362,7 @@ export default function App() {
       }
       setCart([]);
       setClient('');
+      setPhone('');
       setAddr('');
       setDeliveryFee('');
       setEditingOrderId(null);
@@ -376,17 +385,25 @@ export default function App() {
     }
   };
 
-  const deleteOrder = async (order: Order) => {
+  const deleteOrder = (order: Order) => {
     if (user?.role !== 'admin') return;
-    if (!window.confirm('¿Desea eliminar este pedido?')) return;
-    try {
-      await api.deleteOrder(order.id);
-      setOrders((prev) => prev.filter((o) => o.id !== order.id));
-      api.getSummary().then(setSummary).catch(() => {});
-      showToast(`🗑️ Pedido #${String(order.id).padStart(4, '0')} eliminado`);
-    } catch (e) {
-      showToast(`Error: ${e instanceof Error ? e.message : 'no se pudo eliminar'}`);
-    }
+    setConfirmDialog({
+      title: 'Eliminar pedido',
+      text: `¿Deseas eliminar el pedido #${String(order.id).padStart(4, '0')}? Esta acción no se puede deshacer.`,
+      confirmLabel: 'Sí, eliminar',
+      danger: true,
+      onConfirm: async () => {
+        setConfirmDialog(null);
+        try {
+          await api.deleteOrder(order.id);
+          setOrders((prev) => prev.filter((o) => o.id !== order.id));
+          api.getSummary().then(setSummary).catch(() => {});
+          showToast(`🗑️ Pedido #${String(order.id).padStart(4, '0')} eliminado`);
+        } catch (e) {
+          showToast(`Error: ${e instanceof Error ? e.message : 'no se pudo eliminar'}`);
+        }
+      },
+    });
   };
 
   const openExcel = async () => {
@@ -486,7 +503,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand-mini">
           <div className="logo-txt">MARGARITA’S <span>PIZZAS</span></div>
-          <span className="pill-pos">POS Local</span>
+          <span className="pill-pos">Caja</span>
         </div>
 
         <div className="top-actions">
@@ -495,6 +512,7 @@ export default function App() {
           {user?.role === 'admin' && <button className="btn-top" onClick={() => { setProductModalMode('create'); setModal({ type: 'products' }); }}>➕ Crear Producto</button>}
           {user?.role === 'admin' && <button className="btn-top" onClick={() => { setProductModalMode('edit'); setModal({ type: 'products' }); }}>✏️ Editar Productos</button>}
           {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'categories' })}>📁 Categorías</button>}
+          <button className="btn-top" onClick={() => setModal({ type: 'history' })}>🗂️ Historial</button>
           {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'audit' })}>📜 Auditoría</button>}
           <button className="btn-top" onClick={() => setModal({ type: 'qr' })}><span className="dot-live"></span> QR Móvil</button>
           {user?.role === 'admin' && <button className="btn-top excel" onClick={openExcel}>📊 Cierre Caja</button>}
@@ -564,9 +582,9 @@ export default function App() {
           </div>
           <div className="panel-body"><CartLines cart={cart} onQty={updateQty} /></div>
           <CheckoutBox
-            delivery={delivery} pay={pay} client={client} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
+            delivery={delivery} pay={pay} client={client} phone={phone} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
             deliveryFee={deliveryFee}
-            onDelivery={setDelivery} onPay={setPay} onClient={setClient} onAddr={setAddr} onDeliveryFee={setDeliveryFee}
+            onDelivery={setDelivery} onPay={setPay} onClient={setClient} onPhone={setPhone} onAddr={setAddr} onDeliveryFee={setDeliveryFee}
             onSubmit={() => submitOrder('💻 Caja PC')} submitLabel={editingOrderId ? '✏️ Actualizar pedido' : '💾 Guardar pedido'}
             editingOrderId={editingOrderId} onCancelEdit={cancelEditOrder}
           />
@@ -623,9 +641,9 @@ export default function App() {
                   </div>
                   <div style={{ maxHeight: 170, overflowY: 'auto' }}><CartLines cart={cart} onQty={updateQty} /></div>
                   <CheckoutBox
-                    delivery={delivery} pay={pay} client={client} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
+                    delivery={delivery} pay={pay} client={client} phone={phone} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
                     deliveryFee={deliveryFee}
-                    onDelivery={setDelivery} onPay={setPay} onClient={setClient} onAddr={setAddr} onDeliveryFee={setDeliveryFee}
+                    onDelivery={setDelivery} onPay={setPay} onClient={setClient} onPhone={setPhone} onAddr={setAddr} onDeliveryFee={setDeliveryFee}
                     onSubmit={() => submitOrder('📱 Celular')} submitLabel={editingOrderId ? '✏️ Actualizar pedido' : '🚀 Enviar Pedido a Caja'}
                     editingOrderId={editingOrderId} onCancelEdit={cancelEditOrder}
                   />
@@ -673,6 +691,7 @@ export default function App() {
             {modal.type === 'qr' && <QrModal onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'products' && <ProductsModal products={products} categories={categories} mode={productModalMode} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
             {modal.type === 'categories' && <CategoriesModal categories={categories} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
+            {modal.type === 'history' && <HistoryModal onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'audit' && <AuditModal onClose={() => setModal({ type: 'none' })} />}
           </div>
         </div>
@@ -710,6 +729,17 @@ export default function App() {
             </form>
           </div>
         </div>
+      )}
+
+      {confirmDialog && (
+        <ConfirmDialog
+          title={confirmDialog.title}
+          text={confirmDialog.text}
+          confirmLabel={confirmDialog.confirmLabel}
+          danger={confirmDialog.danger}
+          onCancel={() => setConfirmDialog(null)}
+          onConfirm={() => void confirmDialog.onConfirm()}
+        />
       )}
 
       {toast && <div className="toast" style={{ display: 'block' }}>{toast}</div>}
@@ -779,13 +809,13 @@ function CartLines({ cart, onQty }: { cart: CartItem[]; onQty: (key: string, del
 }
 
 function CheckoutBox(props: {
-  delivery: string; pay: string; client: string; addr: string; total: number; disabled: boolean;
+  delivery: string; pay: string; client: string; phone: string; addr: string; total: number; disabled: boolean;
   deliveryFee: string;
-  onDelivery: (v: string) => void; onPay: (v: string) => void; onClient: (v: string) => void; onAddr: (v: string) => void; onDeliveryFee: (v: string) => void;
+  onDelivery: (v: string) => void; onPay: (v: string) => void; onClient: (v: string) => void; onPhone: (v: string) => void; onAddr: (v: string) => void; onDeliveryFee: (v: string) => void;
   onSubmit: () => void; submitLabel: string;
   editingOrderId?: number | null; onCancelEdit?: () => void;
 }) {
-  const { delivery, pay, client, addr, total, disabled, deliveryFee, onDelivery, onPay, onClient, onAddr, onDeliveryFee, onSubmit, submitLabel, editingOrderId, onCancelEdit } = props;
+  const { delivery, pay, client, phone, addr, total, disabled, deliveryFee, onDelivery, onPay, onClient, onPhone, onAddr, onDeliveryFee, onSubmit, submitLabel, editingOrderId, onCancelEdit } = props;
   return (
     <div className="checkout-box">
       {editingOrderId ? (
@@ -802,6 +832,9 @@ function CheckoutBox(props: {
         ))}
       </div>
       <input className="field" placeholder="Nombre cliente / # Mesa" value={client} onChange={(e) => onClient(e.target.value)} />
+      {delivery === 'Domicilio' && (
+        <input className="field" placeholder="Teléfono (para el domicilio)" value={phone} onChange={(e) => onPhone(e.target.value)} inputMode="tel" />
+      )}
       <input className="field" placeholder={delivery === 'Mesa' ? 'Nota' : delivery === 'Recoger' ? 'Nota (opcional)' : 'Dirección o barrio'} value={addr} onChange={(e) => onAddr(e.target.value)} />
       {delivery === 'Domicilio' && (
         <div>
@@ -850,6 +883,7 @@ function OrderCard({ order: o, onTicket, onToggle, onEdit, onDelete, showUser }:
         <span className="src-badge">{o.source} · {o.time}</span>
       </div>
       <div className="order-meta">{o.delivery} · {o.client} {o.addr ? `(${o.addr})` : ''}</div>
+      {o.phone ? <div className="order-meta">📞 {o.phone}</div> : null}
       {o.delivery === 'Domicilio' && o.delivery_fee ? <div className="order-meta">🛵 Domicilio: {cop(o.delivery_fee)}</div> : null}
       {showUser && o.user_name ? <div className="order-meta">👤 Mesero: {o.user_name}</div> : null}
       <div className="order-items">
@@ -894,6 +928,7 @@ function TicketModal({ order: o, onClose }: { order: Order; onClose: () => void 
         <hr/>
         <div><b>Entrega:</b> ${o.delivery}</div>
         <div><b>Cliente:</b> ${o.client}</div>
+        ${o.phone ? `<div><b>Tel:</b> ${o.phone}</div>` : ''}
         ${o.addr ? `<div><b>Dir/Nota:</b> ${o.addr}</div>` : ''}
         <div><b>Pago:</b> ${o.pay}</div>
         <hr/>
@@ -920,6 +955,7 @@ function TicketModal({ order: o, onClose }: { order: Order; onClose: () => void 
         <hr />
         <div><b>Entrega:</b> {o.delivery}</div>
         <div><b>Cliente:</b> {o.client}</div>
+        {o.phone ? <div><b>Tel:</b> {o.phone}</div> : null}
         {o.addr ? <div><b>Dir/Nota:</b> {o.addr}</div> : null}
         <div><b>Pago:</b> {o.pay}</div>
         <hr />
@@ -1339,16 +1375,15 @@ function ProductsModal({ products, categories, mode, onClose, onSaved }: { produ
       </div>
 
       {confirmAction && (
-        <div className="confirm-overlay" role="dialog" aria-modal="true">
-          <div className="confirm-box">
-            <h4>{confirmAction.title}</h4>
-            <p>{confirmAction.text}</p>
-            <div className="confirm-actions">
-              <button className="btn-xs" onClick={() => setConfirmAction(null)} disabled={saving}>Cancelar</button>
-              <button className="btn-xs ok" onClick={confirmAction.onConfirm} disabled={saving}>{confirmAction.confirmLabel}</button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title={confirmAction.title}
+          text={confirmAction.text}
+          confirmLabel={confirmAction.confirmLabel}
+          danger={confirmAction.confirmLabel.toLowerCase().includes('desactivar')}
+          onCancel={() => setConfirmAction(null)}
+          onConfirm={confirmAction.onConfirm}
+          busy={saving}
+        />
       )}
     </>
   );
@@ -1359,6 +1394,7 @@ function CategoriesModal({ categories, onClose, onSaved }: { categories: Categor
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [confirmCreate, setConfirmCreate] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Category | null>(null);
 
   const runCreate = async (trimmed: string) => {
     setSaving(true);
@@ -1370,6 +1406,20 @@ function CategoriesModal({ categories, onClose, onSaved }: { categories: Categor
       await onSaved();
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'No se pudo crear la categoría');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const runDelete = async (category: Category) => {
+    setSaving(true);
+    setMessage('');
+    try {
+      await api.deleteCategory(category.id);
+      setMessage(`✅ Categoría "${category.name}" eliminada`);
+      await onSaved();
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'No se pudo eliminar la categoría');
     } finally {
       setSaving(false);
     }
@@ -1400,8 +1450,22 @@ function CategoriesModal({ categories, onClose, onSaved }: { categories: Categor
           <label>Categorías existentes</label>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
             {categories.length ? categories.map((c) => (
-              <span key={c.id} className="status-pill status-ready" style={{ fontSize: 12 }}>{c.name}</span>
+              <span key={c.id} className="status-pill status-ready" style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                {c.name}
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(c)}
+                  disabled={saving}
+                  title={`Eliminar ${c.name}`}
+                  style={{ border: 0, background: 'transparent', color: '#ff9b9b', cursor: 'pointer', fontWeight: 700 }}
+                >
+                  ✕
+                </button>
+              </span>
             )) : <span style={{ color: 'var(--muted)', fontSize: 13 }}>No hay categorías.</span>}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>
+            Solo se pueden eliminar categorías que no tengan productos.
           </div>
         </div>
       </div>
@@ -1410,17 +1474,150 @@ function CategoriesModal({ categories, onClose, onSaved }: { categories: Categor
       </div>
 
       {confirmCreate && (
-        <div className="confirm-overlay" role="dialog" aria-modal="true">
-          <div className="confirm-box">
-            <h4>Confirmar creación</h4>
-            <p>¿Deseas crear la categoría "{confirmCreate}"?</p>
-            <div className="confirm-actions">
-              <button className="btn-xs" onClick={() => setConfirmCreate(null)} disabled={saving}>Cancelar</button>
-              <button className="btn-xs ok" onClick={() => { const v = confirmCreate; setConfirmCreate(null); void runCreate(v); }} disabled={saving}>Sí, crear</button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title="Confirmar creación"
+          text={`¿Deseas crear la categoría "${confirmCreate}"?`}
+          confirmLabel="Sí, crear"
+          onCancel={() => setConfirmCreate(null)}
+          onConfirm={() => { const v = confirmCreate; setConfirmCreate(null); void runCreate(v); }}
+          busy={saving}
+        />
       )}
+
+      {confirmDelete && (
+        <ConfirmDialog
+          title="Eliminar categoría"
+          text={`¿Deseas eliminar la categoría "${confirmDelete.name}"?`}
+          confirmLabel="Sí, eliminar"
+          danger
+          onCancel={() => setConfirmDelete(null)}
+          onConfirm={() => { const c = confirmDelete; setConfirmDelete(null); void runDelete(c); }}
+          busy={saving}
+        />
+      )}
+    </>
+  );
+}
+
+function ConfirmDialog({ title, text, confirmLabel, danger, onCancel, onConfirm, busy }: { title: string; text: string; confirmLabel: string; danger?: boolean; onCancel: () => void; onConfirm: () => void; busy?: boolean }) {
+  return (
+    <div className="confirm-overlay" role="dialog" aria-modal="true">
+      <div className="confirm-box">
+        <h4>{title}</h4>
+        <p>{text}</p>
+        <div className="confirm-actions">
+          <button className="btn-xs" onClick={onCancel} disabled={busy}>Cancelar</button>
+          <button className="btn-xs ok" style={danger ? { background: '#7a1b1b', borderColor: '#a33' } : undefined} onClick={onConfirm} disabled={busy}>{confirmLabel}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function HistoryModal({ onClose }: { onClose: () => void }) {
+  const [date, setDate] = useState(localDateKey());
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState<Order | null>(null);
+
+  const load = async (d: string) => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await api.getOrders(d);
+      setOrders(data || []);
+      setSelected(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo cargar el historial');
+      setOrders([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void load(date); }, [date]);
+
+  const salesTotal = orders.reduce((sum, o) => sum + (o.total - (o.delivery_fee || 0)), 0);
+  const deliveryTotal = orders.reduce((sum, o) => sum + (o.delivery_fee || 0), 0);
+
+  return (
+    <>
+      <h3>🗂️ Historial de pedidos</h3>
+      <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: -6 }}>
+        Día operativo (corte 12:00 p. m.). Selecciona una fecha para ver los pedidos.
+      </p>
+      <div className="login-form">
+        <div>
+          <label>Fecha</label>
+          <input className="field" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </div>
+      </div>
+
+      {loading && <p style={{ color: 'var(--muted)' }}>Cargando...</p>}
+      {error && <div className="login-error">{error}</div>}
+
+      {!loading && !error && (
+        <>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
+            <span className="status-pill status-ready">Pedidos: {orders.length}</span>
+            <span className="status-pill status-pending">Ventas: {cop(salesTotal)}</span>
+            <span className="status-pill status-delivered">Domicilios: {cop(deliveryTotal)}</span>
+          </div>
+
+          <div className="audit-scroll" style={{ maxHeight: 260 }}>
+            <table className="excel-table">
+              <tbody>
+                <tr><th>#</th><th>Hora</th><th>Cliente</th><th>Entrega</th><th>Total</th><th>Estado</th></tr>
+                {orders.map((o) => (
+                  <tr key={o.id} onClick={() => setSelected(o)} style={{ cursor: 'pointer', background: selected?.id === o.id ? 'rgba(226,169,59,.12)' : undefined }}>
+                    <td>#{String(o.id).padStart(4, '0')}</td>
+                    <td>{o.time}</td>
+                    <td>{o.client}</td>
+                    <td>{o.delivery}</td>
+                    <td>{cop(o.total)}</td>
+                    <td>{STATUS_LABELS[o.status] || o.status}</td>
+                  </tr>
+                ))}
+                {!orders.length && <tr><td colSpan={6} style={{ color: 'var(--muted)' }}>No hay pedidos para esta fecha.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+
+          {selected && (
+            <div style={{ marginTop: 12, border: '1px solid var(--line)', borderRadius: 10, padding: 12, background: 'var(--surface-2)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <b>Pedido #{String(selected.id).padStart(4, '0')}</b>
+                <span>{STATUS_LABELS[selected.status] || selected.status}</span>
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>
+                {selected.delivery} · {selected.client} {selected.addr ? `(${selected.addr})` : ''} · {selected.pay}
+              </div>
+              {selected.phone ? <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>📞 {selected.phone}</div> : null}
+              <div style={{ marginTop: 8 }}>
+                {(selected.items || []).map((i, idx) => (
+                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, padding: '2px 0' }}>
+                    <span>{i.qty}x {i.name} ({i.size}){i.borde ? ' +borde' : ''}</span>
+                    <span>{cop(i.total)}</span>
+                  </div>
+                ))}
+              </div>
+              {selected.delivery === 'Domicilio' && (selected.delivery_fee || 0) > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, marginTop: 6 }}>
+                  <span>🛵 Domicilio</span><span>{cop(selected.delivery_fee || 0)}</span>
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontWeight: 700, marginTop: 8 }}>
+                <span>Total</span><span>{cop(selected.total)}</span>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+        <button className="btn-xs" onClick={onClose}>Cerrar</button>
+      </div>
     </>
   );
 }
@@ -1488,14 +1685,14 @@ function QrModal({ onClose }: { onClose: () => void }) {
     <>
       <h3>📱 Conectar desde otro dispositivo</h3>
       <p style={{ fontSize: 13, color: 'var(--muted)' }}>
-        Escanea el QR con el teléfono (misma WiFi). La URL se detecta automáticamente desde el backend.
+        Escanea el código QR con el teléfono conectado a la misma red WiFi.
       </p>
       <div style={{ background: '#fff', padding: 16, borderRadius: 12, width: 220, margin: '12px auto', textAlign: 'center' }}>
-        <QRCodeSVG value={url || 'http://localhost:8080'} size={180} />
+        <QRCodeSVG value={url || window.location.origin} size={180} />
       </div>
-      <input className="field" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://192.168.1.6:8080" />
-      {loadingIp && <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>Detectando IP local...</p>}
-      {!loadingIp && isLocal && <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>No se detectó IP de red; verifica la conexión WiFi o escribe la IP manualmente.</p>}
+      <input className="field" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Dirección de conexión" />
+      {loadingIp && <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>Cargando enlace de conexión...</p>}
+      {!loadingIp && isLocal && <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>Si no conecta, verifica la WiFi o escribe la dirección manualmente.</p>}
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}><button className="btn-xs" onClick={onClose}>Cerrar</button></div>
     </>
   );
