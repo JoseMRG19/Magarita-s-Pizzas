@@ -190,7 +190,7 @@ func TestVentasDerivedFromOrders(t *testing.T) {
 		t.Fatalf("CreateOrder: %v", err)
 	}
 
-	ventas, err := repo.ListarVentasConDetalle()
+	ventas, err := repo.ListarVentasConDetalle(100, "")
 	if err != nil {
 		t.Fatalf("ListarVentasConDetalle: %v", err)
 	}
