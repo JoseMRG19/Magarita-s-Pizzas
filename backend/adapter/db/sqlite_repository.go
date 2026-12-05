@@ -52,6 +52,10 @@ func (r *SQLiteRepository) initTables() error {
 		password TEXT NOT NULL,
 		role TEXT NOT NULL
 	);
+	CREATE TABLE IF NOT EXISTS categories (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT UNIQUE NOT NULL
+	);
 	CREATE TABLE IF NOT EXISTS products (
 		id TEXT PRIMARY KEY,
 		cat TEXT,
@@ -69,6 +73,7 @@ func (r *SQLiteRepository) initTables() error {
 		time TEXT,
 		source TEXT,
 		delivery TEXT,
+		delivery_fee REAL DEFAULT 0,
 		client TEXT,
 		addr TEXT,
 		pay TEXT,
@@ -133,6 +138,9 @@ func (r *SQLiteRepository) initTables() error {
 		_, _ = r.db.Exec(m) // ignora tablas antiguas que no existan
 	}
 
+	// Migración de columna delivery_fee para BD existentes.
+	_, _ = r.db.Exec(`ALTER TABLE orders ADD COLUMN delivery_fee REAL DEFAULT 0`)
+
 	// Normaliza estados heredados (done/listo/en_cocina) a los estados canónicos.
 	normalizations := []string{
 		`UPDATE orders SET status = 'pending' WHERE status IS NULL OR status IN ('', 'en_cocina', 'en cocina', 'en-cocina')`,
@@ -144,6 +152,10 @@ func (r *SQLiteRepository) initTables() error {
 			return err
 		}
 	}
+
+	// Migra categorías existentes desde productos (idempotente).
+	_, _ = r.db.Exec(`INSERT OR IGNORE INTO categories (name)
+		SELECT DISTINCT TRIM(cat) FROM products WHERE TRIM(COALESCE(cat,'')) <> ''`)
 	return nil
 }
 
@@ -289,6 +301,60 @@ func (r *SQLiteRepository) DesactivarProducto(id string) error {
 	return nil
 }
 
+// --- CATEGORÍAS ---
+
+func (r *SQLiteRepository) GetCategories() ([]domain.Category, error) {
+	rows, err := r.db.Query(`SELECT id, name FROM categories ORDER BY name COLLATE NOCASE ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	categories := []domain.Category{}
+	for rows.Next() {
+		var c domain.Category
+		if err := rows.Scan(&c.ID, &c.Name); err != nil {
+			return nil, err
+		}
+		categories = append(categories, c)
+	}
+	return categories, rows.Err()
+}
+
+func (r *SQLiteRepository) CreateCategory(name string) (domain.Category, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return domain.Category{}, errors.New("nombre de categoría requerido")
+	}
+	res, err := r.db.Exec(`INSERT INTO categories (name) VALUES (?)`, name)
+	if err != nil {
+		return domain.Category{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return domain.Category{}, err
+	}
+	return domain.Category{ID: int(id), Name: name}, nil
+}
+
+func (r *SQLiteRepository) SeedCategories(names []string) error {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO categories (name) VALUES (?)`, name); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // --- PEDIDOS ---
 
 func scanOrder(scanner interface {
@@ -296,7 +362,7 @@ func scanOrder(scanner interface {
 }) (domain.Order, error) {
 	var o domain.Order
 	err := scanner.Scan(
-		&o.ID, &o.UserID, &o.UserName, &o.Time, &o.Source, &o.Delivery,
+		&o.ID, &o.UserID, &o.UserName, &o.Time, &o.Source, &o.Delivery, &o.DeliveryFee,
 		&o.Client, &o.Addr, &o.Pay, &o.Status, &o.Total, &o.CreatedAt,
 	)
 	return o, err
@@ -305,9 +371,9 @@ func scanOrder(scanner interface {
 func (r *SQLiteRepository) GetOrders() ([]domain.Order, error) {
 	rows, err := r.db.Query(`
 		SELECT o.id, COALESCE(o.user_id,0), COALESCE(u.username,''), COALESCE(o.time,''),
-		       COALESCE(o.source,''), COALESCE(o.delivery,''), COALESCE(o.client,''),
-		       COALESCE(o.addr,''), COALESCE(o.pay,''), COALESCE(o.status,'pending'),
-		       COALESCE(o.total,0), COALESCE(o.created_at,'')
+		       COALESCE(o.source,''), COALESCE(o.delivery,''), COALESCE(o.delivery_fee,0),
+		       COALESCE(o.client,''), COALESCE(o.addr,''), COALESCE(o.pay,''),
+		       COALESCE(o.status,'pending'), COALESCE(o.total,0), COALESCE(o.created_at,'')
 		FROM orders o
 		LEFT JOIN users u ON o.user_id = u.id
 		ORDER BY o.id DESC`)
@@ -368,9 +434,9 @@ func (r *SQLiteRepository) getAllItems() (map[int][]domain.OrderItem, error) {
 func (r *SQLiteRepository) GetOrderByID(id int) (domain.Order, error) {
 	row := r.db.QueryRow(`
 		SELECT o.id, COALESCE(o.user_id,0), COALESCE(u.username,''), COALESCE(o.time,''),
-		       COALESCE(o.source,''), COALESCE(o.delivery,''), COALESCE(o.client,''),
-		       COALESCE(o.addr,''), COALESCE(o.pay,''), COALESCE(o.status,'pending'),
-		       COALESCE(o.total,0), COALESCE(o.created_at,'')
+		       COALESCE(o.source,''), COALESCE(o.delivery,''), COALESCE(o.delivery_fee,0),
+		       COALESCE(o.client,''), COALESCE(o.addr,''), COALESCE(o.pay,''),
+		       COALESCE(o.status,'pending'), COALESCE(o.total,0), COALESCE(o.created_at,'')
 		FROM orders o
 		LEFT JOIN users u ON o.user_id = u.id
 		WHERE o.id = ?`, id)
@@ -416,9 +482,9 @@ func (r *SQLiteRepository) CreateOrder(order domain.Order) (domain.Order, error)
 	defer tx.Rollback()
 
 	res, err := tx.Exec(`
-		INSERT INTO orders (user_id, time, source, delivery, client, addr, pay, status, total, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		order.UserID, order.Time, order.Source, order.Delivery, order.Client, order.Addr,
+		INSERT INTO orders (user_id, time, source, delivery, delivery_fee, client, addr, pay, status, total, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		order.UserID, order.Time, order.Source, order.Delivery, order.DeliveryFee, order.Client, order.Addr,
 		order.Pay, order.Status, order.Total, order.CreatedAt)
 	if err != nil {
 		return domain.Order{}, err
@@ -461,9 +527,9 @@ func (r *SQLiteRepository) UpdateOrder(order domain.Order) (domain.Order, error)
 
 	res, err := tx.Exec(`
 		UPDATE orders
-		SET user_id = ?, time = ?, source = ?, delivery = ?, client = ?, addr = ?, pay = ?, status = ?, total = ?
+		SET user_id = ?, time = ?, source = ?, delivery = ?, delivery_fee = ?, client = ?, addr = ?, pay = ?, status = ?, total = ?
 		WHERE id = ?`,
-		order.UserID, order.Time, order.Source, order.Delivery, order.Client,
+		order.UserID, order.Time, order.Source, order.Delivery, order.DeliveryFee, order.Client,
 		order.Addr, order.Pay, order.Status, order.Total, order.ID)
 	if err != nil {
 		return domain.Order{}, err
@@ -548,7 +614,11 @@ func (r *SQLiteRepository) GetDailySummary(date string) (domain.DailySummary, er
 	summary := domain.DailySummary{Date: date, ByPayment: map[string]float64{}}
 
 	rows, err := r.db.Query(`
-		SELECT COALESCE(pay,''), COALESCE(SUM(total),0), COUNT(*)
+		SELECT
+			COALESCE(pay,''),
+			COALESCE(SUM(total - COALESCE(delivery_fee,0)),0),
+			COALESCE(SUM(COALESCE(delivery_fee,0)),0),
+			COUNT(*)
 		FROM orders
 		WHERE substr(COALESCE(created_at,''), 1, 10) = ?
 		GROUP BY COALESCE(pay,'')`, date)
@@ -559,13 +629,15 @@ func (r *SQLiteRepository) GetDailySummary(date string) (domain.DailySummary, er
 
 	for rows.Next() {
 		var method string
-		var total float64
+		var productsTotal float64
+		var deliveryTotal float64
 		var count int
-		if err := rows.Scan(&method, &total, &count); err != nil {
+		if err := rows.Scan(&method, &productsTotal, &deliveryTotal, &count); err != nil {
 			return summary, err
 		}
-		summary.ByPayment[method] += total
-		summary.TotalSales += total
+		summary.ByPayment[method] += productsTotal
+		summary.TotalSales += productsTotal
+		summary.TotalDelivery += deliveryTotal
 		summary.TotalOrders += count
 	}
 	return summary, rows.Err()

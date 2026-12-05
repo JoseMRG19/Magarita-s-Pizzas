@@ -34,6 +34,20 @@ func (uc *OrderUseCase) DesactivarProducto(id string) error {
 	return uc.repo.DesactivarProducto(id)
 }
 
+// --- CATEGORÍAS ---
+
+func (uc *OrderUseCase) GetCategories() ([]domain.Category, error) {
+	return uc.repo.GetCategories()
+}
+
+func (uc *OrderUseCase) CreateCategory(name string) (domain.Category, error) {
+	return uc.repo.CreateCategory(name)
+}
+
+func (uc *OrderUseCase) SeedCategories(names []string) error {
+	return uc.repo.SeedCategories(names)
+}
+
 // --- PEDIDOS ---
 
 func (uc *OrderUseCase) GetOrders() ([]domain.Order, error) {

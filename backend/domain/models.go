@@ -36,26 +36,28 @@ type OrderItem struct {
 }
 
 type Order struct {
-	ID        int         `json:"id"`
-	UserID    int         `json:"user_id"`
-	UserName  string      `json:"user_name,omitempty"`
-	Time      string      `json:"time"`
-	Source    string      `json:"source"`
-	Delivery  string      `json:"delivery"`
-	Client    string      `json:"client"`
-	Addr      string      `json:"addr"`
-	Pay       string      `json:"pay"`
-	Status    string      `json:"status"`
-	Total     float64     `json:"total"`
-	CreatedAt string      `json:"created_at,omitempty"`
-	Items     []OrderItem `json:"items"`
+	ID          int         `json:"id"`
+	UserID      int         `json:"user_id"`
+	UserName    string      `json:"user_name,omitempty"`
+	Time        string      `json:"time"`
+	Source      string      `json:"source"`
+	Delivery    string      `json:"delivery"`
+	DeliveryFee float64     `json:"delivery_fee"`
+	Client      string      `json:"client"`
+	Addr        string      `json:"addr"`
+	Pay         string      `json:"pay"`
+	Status      string      `json:"status"`
+	Total       float64     `json:"total"`
+	CreatedAt   string      `json:"created_at,omitempty"`
+	Items       []OrderItem `json:"items"`
 }
 
 type DailySummary struct {
-	Date        string             `json:"date"`
-	TotalOrders int                `json:"total_orders"`
-	TotalSales  float64            `json:"total_sales"`
-	ByPayment   map[string]float64 `json:"by_payment"`
+	Date          string             `json:"date"`
+	TotalOrders   int                `json:"total_orders"`
+	TotalSales    float64            `json:"total_sales"`    // ventas de productos (sin domicilio)
+	TotalDelivery float64            `json:"total_delivery"` // total cobrado por domicilios (separado)
+	ByPayment     map[string]float64 `json:"by_payment"`     // ventas de productos por método de pago
 }
 
 type User struct {
@@ -77,6 +79,11 @@ type AuditLog struct {
 	CreatedAt string `json:"created_at"`
 }
 
+type Category struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
 type Repository interface {
 	// Productos
 	GetProducts() ([]Product, error)
@@ -84,6 +91,11 @@ type Repository interface {
 	CreateProduct(product Product) error
 	UpdateProduct(product Product) error
 	DesactivarProducto(id string) error
+
+	// Categorías
+	GetCategories() ([]Category, error)
+	CreateCategory(name string) (Category, error)
+	SeedCategories(names []string) error
 
 	// Pedidos
 	GetOrders() ([]Order, error)

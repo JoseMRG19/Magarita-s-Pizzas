@@ -67,6 +67,10 @@ func (s *Server) RegisterRoutes() {
 	s.mux.HandleFunc("PUT /api/productos/editar/{id}", s.admin(s.handleEditarProducto))
 	s.mux.HandleFunc("POST /api/productos/desactivar/{id}", s.admin(s.handleDesactivarProducto))
 
+	// Categorías
+	s.mux.HandleFunc("GET /api/categories", s.auth(s.handleCategories))
+	s.mux.HandleFunc("POST /api/categories", s.admin(s.handleCreateCategory))
+
 	// Pedidos
 	s.mux.HandleFunc("GET /api/orders", s.auth(s.handleListOrders))
 	s.mux.HandleFunc("POST /api/orders", s.auth(s.handleCreateOrder))
@@ -354,12 +358,27 @@ func (s *Server) handleProducts(w http.ResponseWriter, r *http.Request, _ domain
 	writeJSON(w, http.StatusOK, products)
 }
 
+func isPizzaCategory(cat string) bool {
+	switch strings.TrimSpace(cat) {
+	case "Tradicionales", "Especiales", "Súper Especiales":
+		return true
+	default:
+		return false
+	}
+}
+
 func validateProduct(p domain.Product) error {
 	if strings.TrimSpace(p.ID) == "" {
 		return errors.New("id de producto requerido")
 	}
 	if strings.TrimSpace(p.Name) == "" {
 		return errors.New("nombre de producto requerido")
+	}
+	if strings.TrimSpace(p.Cat) == "" {
+		return errors.New("categoría de producto requerida")
+	}
+	if p.Borde != 0 && !isPizzaCategory(p.Cat) {
+		return errors.New("solo las pizzas pueden tener borde de queso")
 	}
 	if len(p.Sizes) == 0 {
 		return errors.New("el producto debe tener al menos un tamaño/precio")
@@ -375,17 +394,67 @@ func validateProduct(p domain.Product) error {
 	return nil
 }
 
+func (s *Server) findProductByID(id string) (*domain.Product, error) {
+	products, err := s.useCase.GetProducts()
+	if err != nil {
+		return nil, err
+	}
+	for i := range products {
+		if products[i].ID == id {
+			p := products[i]
+			return &p, nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *Server) categoryExists(name string) (bool, error) {
+	cats, err := s.useCase.GetCategories()
+	if err != nil {
+		return false, err
+	}
+	if len(cats) == 0 {
+		return true, nil
+	}
+	for _, c := range cats {
+		if strings.EqualFold(strings.TrimSpace(c.Name), strings.TrimSpace(name)) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (s *Server) handleCreateProduct(w http.ResponseWriter, r *http.Request, admin domain.User) {
 	var product domain.Product
 	if !decodeJSON(w, r, &product) {
 		return
 	}
+	// Los productos nuevos se crean activos por defecto.
+	product.Active = true
+	product.ID = strings.TrimSpace(product.ID)
+	product.Name = strings.TrimSpace(product.Name)
+	product.Cat = strings.TrimSpace(product.Cat)
+	product.Desc = strings.TrimSpace(product.Desc)
+	product.Emoji = strings.TrimSpace(product.Emoji)
+	product.Tag = strings.TrimSpace(product.Tag)
+	if product.Borde != 0 {
+		product.Borde = 1
+	}
+	if !isPizzaCategory(product.Cat) {
+		product.Borde = 0
+	}
 	if err := validateProduct(product); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if product.Borde != 0 {
-		product.Borde = 1
+	ok, err := s.categoryExists(product.Cat)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		http.Error(w, "la categoría no existe; créala primero desde Categorías", http.StatusBadRequest)
+		return
 	}
 	if err := s.useCase.CrearProducto(product); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
@@ -410,12 +479,52 @@ func (s *Server) handleEditarProducto(w http.ResponseWriter, r *http.Request, ad
 		return
 	}
 	product.ID = id
+	product.Name = strings.TrimSpace(product.Name)
+	product.Cat = strings.TrimSpace(product.Cat)
+	product.Desc = strings.TrimSpace(product.Desc)
+	product.Emoji = strings.TrimSpace(product.Emoji)
+	product.Tag = strings.TrimSpace(product.Tag)
+
+	// Conserva campos críticos no enviados para evitar borrados accidentales.
+	existing, err := s.findProductByID(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if existing == nil {
+		http.Error(w, "producto no encontrado", http.StatusNotFound)
+		return
+	}
+	if product.Cat == "" {
+		product.Cat = existing.Cat
+	}
+	// Si no se envían tamaños, conserva los existentes.
+	if len(product.Sizes) == 0 {
+		product.Sizes = existing.Sizes
+	}
+	if product.Emoji == "" {
+		product.Emoji = existing.Emoji
+	}
+	// Normaliza borde: solo pizzas pueden tener borde de queso.
+	if product.Borde != 0 {
+		product.Borde = 1
+	}
+	if !isPizzaCategory(product.Cat) {
+		product.Borde = 0
+	}
+
 	if err := validateProduct(product); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if product.Borde != 0 {
-		product.Borde = 1
+	ok, err := s.categoryExists(product.Cat)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		http.Error(w, "la categoría no existe; créala primero desde Categorías", http.StatusBadRequest)
+		return
 	}
 	if err := s.useCase.EditarProducto(product); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -445,6 +554,46 @@ func (s *Server) handleDesactivarProducto(w http.ResponseWriter, r *http.Request
 	}
 	s.audit(admin.ID, "product.deactivate", fmt.Sprintf("Producto %s desactivado", id))
 	writeJSON(w, http.StatusOK, map[string]bool{"success": true})
+}
+
+// --- Categorías ---
+
+func (s *Server) handleCategories(w http.ResponseWriter, r *http.Request, _ domain.User) {
+	categories, err := s.useCase.GetCategories()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, categories)
+}
+
+func (s *Server) handleCreateCategory(w http.ResponseWriter, r *http.Request, admin domain.User) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" {
+		http.Error(w, "nombre de categoría requerido", http.StatusBadRequest)
+		return
+	}
+	if len([]rune(name)) > 40 {
+		http.Error(w, "el nombre de la categoría es demasiado largo", http.StatusBadRequest)
+		return
+	}
+	category, err := s.useCase.CreateCategory(name)
+	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "unique") {
+			http.Error(w, "la categoría ya existe", http.StatusConflict)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.audit(admin.ID, "category.create", fmt.Sprintf("Categoría %s creada", category.Name))
+	writeJSON(w, http.StatusCreated, category)
 }
 
 // --- Pedidos ---
@@ -477,6 +626,15 @@ func normalizeItems(items []domain.OrderItem) (float64, error) {
 	}
 	total := 0.0
 	for i := range items {
+		items[i].ProductID = strings.TrimSpace(items[i].ProductID)
+		items[i].Name = strings.TrimSpace(items[i].Name)
+		items[i].Size = strings.TrimSpace(items[i].Size)
+		if items[i].Name == "" {
+			return 0, errors.New("cada producto del pedido debe tener nombre")
+		}
+		if items[i].Size == "" {
+			return 0, errors.New("cada producto del pedido debe tener tamaño")
+		}
 		if items[i].Qty <= 0 {
 			return 0, errors.New("la cantidad de cada producto debe ser mayor a cero")
 		}
@@ -503,27 +661,44 @@ func (s *Server) handleCreateOrder(w http.ResponseWriter, r *http.Request, user 
 	if !decodeJSON(w, r, &order) {
 		return
 	}
-	total, err := normalizeItems(order.Items)
+	itemsTotal, err := normalizeItems(order.Items)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	order.Total = total
 	order.Status = domain.StatusPending
 	order.UserID = user.ID
 	order.Time = time.Now().Format("15:04")
-	if strings.TrimSpace(order.Delivery) == "" {
+	order.Delivery = strings.TrimSpace(order.Delivery)
+	order.Pay = strings.TrimSpace(order.Pay)
+	order.Client = strings.TrimSpace(order.Client)
+	order.Source = strings.TrimSpace(order.Source)
+	order.Addr = strings.TrimSpace(order.Addr)
+	if order.Delivery == "" {
 		order.Delivery = "Domicilio"
 	}
-	if strings.TrimSpace(order.Pay) == "" {
+	if order.Pay == "" {
 		order.Pay = "Efectivo"
 	}
-	if strings.TrimSpace(order.Client) == "" {
+	if order.Client == "" {
 		order.Client = "Cliente Mostrador"
 	}
-	if strings.TrimSpace(order.Source) == "" {
+	if order.Source == "" {
 		order.Source = "Caja"
 	}
+	if order.DeliveryFee < 0 {
+		http.Error(w, "el valor del domicilio no puede ser negativo", http.StatusBadRequest)
+		return
+	}
+	order.DeliveryFee = math.Round(order.DeliveryFee*100) / 100
+	if order.Delivery == "Domicilio" && order.DeliveryFee <= 0 {
+		http.Error(w, "debes ingresar el valor del domicilio", http.StatusBadRequest)
+		return
+	}
+	if order.Delivery != "Domicilio" {
+		order.DeliveryFee = 0
+	}
+	order.Total = math.Round((itemsTotal+order.DeliveryFee)*100) / 100
 
 	created, err := s.useCase.CreateOrder(order)
 	if err != nil {
@@ -552,12 +727,11 @@ func (s *Server) handleUpdateOrder(w http.ResponseWriter, r *http.Request, user 
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	total, err := normalizeItems(order.Items)
+	itemsTotal, err := normalizeItems(order.Items)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	order.Total = total
 
 	status := normalizeStatus(order.Status)
 	if !validStatus(status) {
@@ -574,7 +748,8 @@ func (s *Server) handleUpdateOrder(w http.ResponseWriter, r *http.Request, user 
 	if strings.TrimSpace(order.Source) == "" {
 		order.Source = existing.Source
 	}
-	if strings.TrimSpace(order.Delivery) == "" {
+	order.Delivery = strings.TrimSpace(order.Delivery)
+	if order.Delivery == "" {
 		order.Delivery = existing.Delivery
 	}
 	if strings.TrimSpace(order.Client) == "" {
@@ -583,6 +758,20 @@ func (s *Server) handleUpdateOrder(w http.ResponseWriter, r *http.Request, user 
 	if strings.TrimSpace(order.Pay) == "" {
 		order.Pay = existing.Pay
 	}
+	order.Addr = strings.TrimSpace(order.Addr)
+	if order.DeliveryFee < 0 {
+		http.Error(w, "el valor del domicilio no puede ser negativo", http.StatusBadRequest)
+		return
+	}
+	order.DeliveryFee = math.Round(order.DeliveryFee*100) / 100
+	if order.Delivery == "Domicilio" && order.DeliveryFee <= 0 {
+		http.Error(w, "debes ingresar el valor del domicilio", http.StatusBadRequest)
+		return
+	}
+	if order.Delivery != "Domicilio" {
+		order.DeliveryFee = 0
+	}
+	order.Total = math.Round((itemsTotal+order.DeliveryFee)*100) / 100
 	order.CreatedAt = existing.CreatedAt
 
 	updated, err := s.useCase.UpdateOrder(order)
@@ -724,14 +913,20 @@ func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request, admin d
 	_, _ = w.Write([]byte("\ufeff"))
 
 	writer := csv.NewWriter(w)
-	_ = writer.Write([]string{"Fecha", "Hora", "Pedido", "Cliente", "Entrega", "Dirección/Nota", "Pago", "Estado", "Mesero", "Total"})
-	total := 0.0
+	_ = writer.Write([]string{"Fecha", "Hora", "Pedido", "Cliente", "Entrega", "Dirección/Nota", "Pago", "Estado", "Mesero", "Productos", "Domicilio", "Total cobrado"})
+	salesTotal := 0.0
+	deliveryTotal := 0.0
 	count := 0
 	for _, order := range orders {
 		if !strings.HasPrefix(order.CreatedAt, date) {
 			continue
 		}
-		total += order.Total
+		products := order.Total - order.DeliveryFee
+		if products < 0 {
+			products = 0
+		}
+		salesTotal += products
+		deliveryTotal += order.DeliveryFee
 		count++
 		_ = writer.Write([]string{
 			date,
@@ -743,10 +938,14 @@ func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request, admin d
 			order.Pay,
 			order.Status,
 			order.UserName,
+			strconv.FormatFloat(products, 'f', 0, 64),
+			strconv.FormatFloat(order.DeliveryFee, 'f', 0, 64),
 			strconv.FormatFloat(order.Total, 'f', 0, 64),
 		})
 	}
-	_ = writer.Write([]string{"", "", "", "", "", "", "", fmt.Sprintf("TOTAL (%d pedidos)", count), "", strconv.FormatFloat(total, 'f', 0, 64)})
+	_ = writer.Write([]string{"", "", "", "", "", "", "", fmt.Sprintf("TOTAL VENTAS (%d pedidos)", count), "", strconv.FormatFloat(salesTotal, 'f', 0, 64), strconv.FormatFloat(deliveryTotal, 'f', 0, 64), strconv.FormatFloat(salesTotal+deliveryTotal, 'f', 0, 64)})
+	_ = writer.Write([]string{"", "", "", "", "", "", "", "GANANCIA DEL DÍA (sin domicilios)", "", strconv.FormatFloat(salesTotal, 'f', 0, 64), "", ""})
+	_ = writer.Write([]string{"", "", "", "", "", "", "", "DOMICILIOS COBRADOS (separado)", "", "", strconv.FormatFloat(deliveryTotal, 'f', 0, 64), ""})
 	writer.Flush()
 	s.audit(admin.ID, "report.export", fmt.Sprintf("Cierre de caja %s exportado (%d pedidos)", date, count))
 }
@@ -785,6 +984,10 @@ func (s *Server) handlePrintTicket(w http.ResponseWriter, r *http.Request, _ dom
 			b.WriteString("   + Borde de queso\n")
 		}
 		fmt.Fprintf(&b, "   %s\n", formatCOP(item.Total))
+	}
+	if order.Delivery == "Domicilio" && order.DeliveryFee > 0 {
+		b.WriteString("--------------------------------\n")
+		fmt.Fprintf(&b, "Domicilio: %s\n", formatCOP(order.DeliveryFee))
 	}
 	b.WriteString("--------------------------------\n")
 	fmt.Fprintf(&b, "TOTAL: %s\n", formatCOP(order.Total))

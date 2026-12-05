@@ -46,6 +46,7 @@ func main() {
 	defer repo.Close()
 
 	useCase := usecase.NewOrderUseCase(repo)
+	seedInitialCategories(useCase)
 	seedInitialProducts(useCase)
 
 	server := httpadapter.NewServer(useCase)
@@ -216,6 +217,17 @@ func openDefaultBrowser(url string) {
 	_ = cmd.Start()
 }
 
+func seedInitialCategories(uc *usecase.OrderUseCase) {
+	_ = uc.SeedCategories([]string{
+		"Tradicionales",
+		"Especiales",
+		"Súper Especiales",
+		"Lasañas",
+		"Calzones",
+		"Bebidas",
+	})
+}
+
 func seedInitialProducts(uc *usecase.OrderUseCase) {
 	initialProducts := []domain.Product{
 		{ID: "t1", Cat: "Tradicionales", Name: "Jamón", Desc: "Pizza tradicional de jamón.", Emoji: "🍕", Tag: "", Borde: 1, Active: true, Sizes: []domain.ProductSize{{Name: "P", Price: 23000}, {Name: "S", Price: 27000}, {Name: "M", Price: 39000}, {Name: "L", Price: 46000}, {Name: "XL", Price: 60000}}},
@@ -229,7 +241,7 @@ func seedInitialProducts(uc *usecase.OrderUseCase) {
 		{ID: "t9", Cat: "Tradicionales", Name: "Pollo Jamón", Desc: "Pollo y jamón.", Emoji: "🍕", Tag: "", Borde: 1, Active: true, Sizes: []domain.ProductSize{{Name: "P", Price: 23000}, {Name: "S", Price: 27000}, {Name: "M", Price: 39000}, {Name: "L", Price: 46000}, {Name: "XL", Price: 65000}}},
 		{ID: "t10", Cat: "Tradicionales", Name: "Queso", Desc: "Pizza de puro queso.", Emoji: "🧀", Tag: "", Borde: 1, Active: true, Sizes: []domain.ProductSize{{Name: "P", Price: 19000}, {Name: "S", Price: 21000}, {Name: "M", Price: 30000}, {Name: "L", Price: 40000}, {Name: "XL", Price: 55000}}},
 		{ID: "e1", Cat: "Especiales", Name: "4 Carnes", Desc: "Pollo, salami, jamón y tocineta.", Emoji: "🥓", Tag: "", Borde: 1, Active: true, Sizes: []domain.ProductSize{{Name: "P", Price: 28000}, {Name: "S", Price: 36000}, {Name: "M", Price: 45000}, {Name: "L", Price: 60000}, {Name: "XL", Price: 70000}}},
-		{ID: "e2", Cat: "Especiales", Name: "Margarita’s", Desc: "Pollo, jamón, salami, cebolla, pimentón y tocineta.", Emoji: "🍕", Tag: "La casa", Borde: 1, Active: true, Sizes: []domain.ProductSize{{Name: "P", Price: 28000}, {Name: "S", Price: 36000}, {Name: "M", Price: 45000}, {Name: "L", Price: 60000}, {Name: "XL", Price: 70000}}},
+		{ID: "e2", Cat: "Especiales", Name: "Margarita’s", Desc: "Pollo, jamón, salami, cebolla, pimentón y tocineta.", Emoji: "🍕", Tag: "", Borde: 1, Active: true, Sizes: []domain.ProductSize{{Name: "P", Price: 28000}, {Name: "S", Price: 36000}, {Name: "M", Price: 45000}, {Name: "L", Price: 60000}, {Name: "XL", Price: 70000}}},
 		{ID: "e3", Cat: "Especiales", Name: "Vegetariana", Desc: "Pimentón, tomate cherry, cebolla, maíz, champiñones y queso.", Emoji: "🫑", Tag: "", Borde: 1, Active: true, Sizes: []domain.ProductSize{{Name: "P", Price: 28000}, {Name: "S", Price: 36000}, {Name: "M", Price: 45000}, {Name: "L", Price: 60000}, {Name: "XL", Price: 70000}}},
 		{ID: "e4", Cat: "Especiales", Name: "Napolitana", Desc: "Tomate y albahaca.", Emoji: "🍅", Tag: "", Borde: 1, Active: true, Sizes: []domain.ProductSize{{Name: "P", Price: 28000}, {Name: "S", Price: 36000}, {Name: "M", Price: 45000}, {Name: "L", Price: 60000}, {Name: "XL", Price: 70000}}},
 		{ID: "e5", Cat: "Especiales", Name: "Pollo Especial", Desc: "Salami, tocineta, pollo y maíz.", Emoji: "🍗", Tag: "", Borde: 1, Active: true, Sizes: []domain.ProductSize{{Name: "P", Price: 28000}, {Name: "S", Price: 36000}, {Name: "M", Price: 45000}, {Name: "L", Price: 60000}, {Name: "XL", Price: 70000}}},
