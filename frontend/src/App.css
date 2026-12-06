@@ -461,7 +461,19 @@
   }
   .cart-line small { display: block; color: var(--muted); font-size: 11.5px; }
   .cart-line-info { min-width: 0; flex: 1; }
+  .cart-extra-row { display: flex; align-items: center; gap: 5px; }
   .cart-line small.cart-extra-line { color: var(--gold); font-size: 11px; }
+  .cart-extra-del {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 1px 3px;
+    border-radius: 4px;
+  }
+  .cart-extra-del:hover { color: #fff; background: var(--red); }
   .cart-extra-btn {
     margin-top: 4px;
     border: 1px dashed var(--line);

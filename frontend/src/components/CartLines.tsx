@@ -1,10 +1,11 @@
 ﻿import type { CartItem } from '../types';
 import { cop } from '../utils/format';
 
-export function CartLines({ cart, onQty, onExtra }: {
+export function CartLines({ cart, onQty, onExtra, onRemoveExtra }: {
   cart: CartItem[];
   onQty: (key: string, delta: number) => void;
   onExtra?: (key: string) => void;
+  onRemoveExtra?: (key: string, index: number) => void;
 }) {
   if (!cart.length) return <p style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 12, padding: '16px 0' }}>Agrega pizzas o bebidas del menú.</p>;
   return (
@@ -18,7 +19,19 @@ export function CartLines({ cart, onQty, onExtra }: {
               {c.borde ? ' + Borde queso' : ''} · {cop(c.baseUnit ?? c.unit)} c/u
             </small>
             {(c.extras || []).map((e, idx) => (
-              <small className="cart-extra-line" key={`${e.name}-${idx}`}>＋ {e.name} · {cop(e.amount)}</small>
+              <div className="cart-extra-row" key={`${e.name}-${idx}`}>
+                <small className="cart-extra-line">＋ {e.name} · {cop(e.amount)}</small>
+                {onRemoveExtra && (
+                  <button
+                    type="button"
+                    className="cart-extra-del"
+                    title="Quitar adicional"
+                    onClick={() => onRemoveExtra(c.key, idx)}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
             ))}
             {c.productId !== 'extra' && onExtra && (
               <button type="button" className="cart-extra-btn" onClick={() => onExtra(c.key)}>

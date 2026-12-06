@@ -336,6 +336,37 @@ export default function App() {
     return true;
   };
 
+  const removeExtraFromItem = (cartKey: string, index: number) => {
+    const item = cart.find((c) => c.key === cartKey);
+    const removed = item?.extras?.[index];
+    setCart((prev) => {
+      const idx = prev.findIndex((c) => c.key === cartKey);
+      if (idx < 0) return prev;
+      const line = prev[idx];
+      const extras = [...(line.extras || [])];
+      const [gone] = extras.splice(index, 1);
+      if (!gone) return prev;
+      const updated = { ...line, extras, unit: Math.max(0, line.unit - gone.amount) };
+      let next = prev.map((c, i) => (i === idx ? updated : c));
+      if (!extras.length) {
+        // Si la línea quedó sin adicionales, la unimos de nuevo con una línea igual.
+        const twinIdx = next.findIndex((c, i) => i !== idx
+          && !(c.extras?.length)
+          && c.productId === updated.productId
+          && c.size === updated.size
+          && c.borde === updated.borde
+          && c.unit === updated.unit);
+        if (twinIdx >= 0) {
+          next = next
+            .map((c, i) => (i === twinIdx ? { ...c, qty: c.qty + updated.qty } : c))
+            .filter((_, i) => i !== idx);
+        }
+      }
+      return next;
+    });
+    showToast(removed ? `➖ ${removed.name} eliminado` : '➖ Adicional eliminado');
+  };
+
   const updateQty = (key: string, delta: number) => {
     setCart((prev) =>
       prev
@@ -648,7 +679,7 @@ export default function App() {
             <h2>🧾 PEDIDO ACTUAL</h2>
             <button className="btn-xs" onClick={clearCart}>Vaciar</button>
           </div>
-          <div className="panel-body"><CartLines cart={cart} onQty={updateQty} onExtra={(key) => setModal({ type: 'extra', cartKey: key })} /></div>
+          <div className="panel-body"><CartLines cart={cart} onQty={updateQty} onExtra={(key) => setModal({ type: 'extra', cartKey: key })} onRemoveExtra={removeExtraFromItem} /></div>
           <CheckoutBox
             delivery={delivery} pay={pay} client={client} phone={phone} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
             deliveryFee={deliveryFee}
@@ -709,7 +740,7 @@ export default function App() {
                     <h2 style={{ margin: 0, fontFamily: 'Anton, sans-serif', fontWeight: 400 }}>Confirmar Pedido</h2>
                     <button className="btn-xs" onClick={() => setMobSheet(false)}>✕</button>
                   </div>
-                  <div style={{ maxHeight: 170, overflowY: 'auto' }}><CartLines cart={cart} onQty={updateQty} onExtra={(key) => setModal({ type: 'extra', cartKey: key })} /></div>
+                  <div style={{ maxHeight: 170, overflowY: 'auto' }}><CartLines cart={cart} onQty={updateQty} onExtra={(key) => setModal({ type: 'extra', cartKey: key })} onRemoveExtra={removeExtraFromItem} /></div>
                   <CheckoutBox
                     delivery={delivery} pay={pay} client={client} phone={phone} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
                     deliveryFee={deliveryFee}
