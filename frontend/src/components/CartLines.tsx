@@ -15,7 +15,7 @@ export function CartLines({ cart, onQty, onExtra }: {
             <b>{c.name}</b>
             <small>
               {c.size === 'Adicional' ? 'Adicional' : `Tam: ${c.size}`}
-              {c.borde ? ' + Borde queso' : ''} · {cop(c.baseUnit ?? c.unit)}
+              {c.borde ? ' + Borde queso' : ''} · {cop(c.baseUnit ?? c.unit)} c/u
             </small>
             {(c.extras || []).map((e, idx) => (
               <small className="cart-extra-line" key={`${e.name}-${idx}`}>＋ {e.name} · {cop(e.amount)}</small>
