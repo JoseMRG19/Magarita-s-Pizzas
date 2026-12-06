@@ -29,6 +29,7 @@ export function CartLines({ cart, onQty, onExtra, onRemoveExtra }: {
                     type="button"
                     className="cart-extra-del"
                     title="Quitar adicional"
+                    aria-label={`Quitar adicional ${e.name}`}
                     onClick={() => onRemoveExtra(c.key, idx)}
                   >
                     ✕

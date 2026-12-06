@@ -464,16 +464,21 @@
   .cart-extra-row { display: flex; align-items: center; gap: 5px; }
   .cart-line small.cart-extra-line { color: var(--gold); font-size: 11px; }
   .cart-extra-del {
-    border: 0;
-    background: transparent;
-    color: var(--muted);
-    font-size: 10px;
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(197, 40, 31, .45);
+    background: rgba(197, 40, 31, .12);
+    color: #ff8e88;
+    font-size: 11px;
     font-weight: 700;
     line-height: 1;
-    padding: 1px 3px;
-    border-radius: 4px;
+    padding: 0;
+    border-radius: 50%;
   }
-  .cart-extra-del:hover { color: #fff; background: var(--red); }
+  .cart-extra-del:hover { background: var(--red); color: #fff; }
   .cart-extra-btn {
     margin-top: 4px;
     border: 1px dashed var(--line);
