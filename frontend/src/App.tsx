@@ -533,7 +533,7 @@ export default function App() {
         </div>
       </header>
 
-      {error && <div style={{ background: '#7a1b1b', color: '#fff', padding: '8px 16px', fontSize: 13 }}>Error: {error}</div>}
+      {error && <div style={{ background: '#7a1b1b', color: '#fff', padding: '7px 14px', fontSize: 12 }}>Error: {error}</div>}
 
       <main className="desktop-layout" style={{ display: mode === 'pc' ? 'grid' : 'none' }}>
         <section className="panel">
@@ -555,7 +555,7 @@ export default function App() {
             {visibleOrders.map((o) => (
               <OrderCard key={o.id} order={o} onTicket={() => setModal({ type: 'ticket', order: o })} onToggle={() => advanceOrderStatus(o)} onEdit={() => startEditOrder(o)} onDelete={user?.role === 'admin' ? () => deleteOrder(o) : undefined} showUser={user?.role === 'admin'} />
             ))}
-            {!visibleOrders.length && <p style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: 20 }}>No hay pedidos.</p>}
+            {!visibleOrders.length && <p style={{ color: 'var(--muted)', fontSize: 12, textAlign: 'center', padding: 16 }}>No hay pedidos.</p>}
           </div>
         </section>
 
@@ -681,7 +681,7 @@ export default function App() {
               {visibleOrders.map((o) => (
                 <OrderCard key={o.id} order={o} onTicket={() => setModal({ type: 'ticket', order: o })} onToggle={() => advanceOrderStatus(o)} onEdit={() => startEditOrder(o)} onDelete={user?.role === 'admin' ? () => deleteOrder(o) : undefined} showUser={user?.role === 'admin'} />
               ))}
-              {!visibleOrders.length && <p style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: 20 }}>No hay pedidos.</p>}
+              {!visibleOrders.length && <p style={{ color: 'var(--muted)', fontSize: 12, textAlign: 'center', padding: 16 }}>No hay pedidos.</p>}
             </div>
           )}
         </div>

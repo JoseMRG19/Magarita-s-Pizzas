@@ -2,7 +2,7 @@
 import { cop } from '../utils/format';
 
 export function CartLines({ cart, onQty }: { cart: CartItem[]; onQty: (key: string, delta: number) => void }) {
-  if (!cart.length) return <p style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 13, padding: '20px 0' }}>Agrega pizzas o bebidas del menú.</p>;
+  if (!cart.length) return <p style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 12, padding: '16px 0' }}>Agrega pizzas o bebidas del menú.</p>;
   return (
     <>
       {cart.map((c) => (
