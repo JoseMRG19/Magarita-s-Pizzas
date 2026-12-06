@@ -20,7 +20,10 @@ export function CartLines({ cart, onQty, onExtra, onRemoveExtra }: {
             </small>
             {(c.extras || []).map((e, idx) => (
               <div className="cart-extra-row" key={`${e.name}-${idx}`}>
-                <small className="cart-extra-line">＋ {e.name} · {cop(e.amount)}</small>
+                <small className="cart-extra-line">
+                  ＋ {e.name} · {cop(e.amount)} c/u
+                  {c.qty > 1 ? ` · ${c.qty} un. = ${cop(e.amount * c.qty)}` : ''}
+                </small>
                 {onRemoveExtra && (
                   <button
                     type="button"
