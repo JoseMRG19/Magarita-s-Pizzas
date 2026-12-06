@@ -4,15 +4,19 @@ import { cop } from '../../utils/format';
 export function ExtraItemModal({ itemName, itemQty, onAdd, onClose }: {
   itemName: string;
   itemQty: number;
-  onAdd: (name: string, amount: number) => boolean;
+  onAdd: (name: string, amount: number, qty: number) => boolean;
   onClose: () => void;
 }) {
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
+  const [extraQty, setExtraQty] = useState('1');
+
+  const qty = Math.max(1, Math.min(itemQty, Math.round(Number(extraQty) || 1)));
+  const value = Number(amount);
 
   const submit = (e: { preventDefault: () => void }) => {
     e.preventDefault();
-    if (onAdd(name, Number(amount))) onClose();
+    if (onAdd(name, value, qty)) onClose();
   };
 
   return (
@@ -20,6 +24,7 @@ export function ExtraItemModal({ itemName, itemQty, onAdd, onClose }: {
       <h3>➕ Adicional al producto</h3>
       <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: -6 }}>
         Producto: <b style={{ color: 'var(--text)' }}>{itemName}</b>
+        {itemQty > 1 ? ` · ${itemQty} en el pedido` : ''}
       </p>
       <form className="login-form" onSubmit={submit}>
         <div>
@@ -34,7 +39,7 @@ export function ExtraItemModal({ itemName, itemQty, onAdd, onClose }: {
           />
         </div>
         <div>
-          <label>Monto del adicional</label>
+          <label>Monto del adicional (por unidad)</label>
           <input
             className="field"
             type="number"
@@ -45,15 +50,32 @@ export function ExtraItemModal({ itemName, itemQty, onAdd, onClose }: {
             onChange={(e) => setAmount(e.target.value)}
           />
         </div>
-        {amount && Number(amount) > 0 ? (
+        {itemQty > 1 && (
+          <div>
+            <label>¿Para cuántas unidades?</label>
+            <input
+              className="field"
+              type="number"
+              min={1}
+              max={itemQty}
+              inputMode="numeric"
+              value={extraQty}
+              onChange={(e) => setExtraQty(e.target.value)}
+            />
+            <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 4 }}>
+              El adicional se aplicará a {qty} de {itemQty} unidades. Las demás quedan sin él.
+            </div>
+          </div>
+        )}
+        {value > 0 ? (
           <div style={{ fontSize: 12, color: 'var(--gold)', fontWeight: 700 }}>
-            Se sumarán {cop(Number(amount))} por unidad
-            {itemQty > 1 ? ` (${itemQty} unidades = ${cop(Number(amount) * itemQty)})` : ''}
+            Se sumarán {cop(value)} por unidad
+            {qty > 1 ? ` (${qty} unidades = ${cop(value * qty)})` : ''}
           </div>
         ) : null}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
           <button type="button" className="btn-xs" onClick={onClose}>Cancelar</button>
-          <button type="submit" className="btn-xs ok" disabled={!name.trim() || !amount || Number(amount) <= 0}>
+          <button type="submit" className="btn-xs ok" disabled={!name.trim() || !amount || value <= 0}>
             Agregar adicional
           </button>
         </div>

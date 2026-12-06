@@ -291,7 +291,7 @@ export default function App() {
     return true;
   };
 
-  const addExtraToItem = (cartKey: string, name: string, amount: number): boolean => {
+  const addExtraToItem = (cartKey: string, name: string, amount: number, extraQty: number): boolean => {
     const cleanName = name.trim();
     const value = Math.round(Number(amount));
     if (!cleanName) {
@@ -307,15 +307,32 @@ export default function App() {
       showToast('⚠️ El producto ya no está en el pedido.');
       return false;
     }
-    setCart((prev) => prev.map((c) => {
-      if (c.key !== cartKey) return c;
-      const hadExtras = (c.extras || []).length > 0;
-      const extras = [...(c.extras || []), { name: cleanName, amount: value }];
-      // Si la línea aún no tenía adicionales, le cambiamos la clave para que
-      // agregar el mismo producto de nuevo no se mezcle con esta línea.
-      return { ...c, key: hadExtras ? c.key : `${c.key}-x`, extras, unit: c.unit + value };
-    }));
-    showToast(`➕ ${cleanName} agregado a ${item.name}`);
+    const qty = Math.max(1, Math.min(item.qty, Math.round(Number(extraQty) || 1)));
+    setCart((prev) => {
+      const idx = prev.findIndex((c) => c.key === cartKey);
+      if (idx < 0) return prev;
+      const line = prev[idx];
+      const hadExtras = (line.extras || []).length > 0;
+      const extras = [...(line.extras || []), { name: cleanName, amount: value }];
+      if (qty >= line.qty) {
+        // Todas las unidades de la línea llevan el adicional.
+        return prev.map((c, i) => i === idx
+          ? { ...c, key: hadExtras ? c.key : `${c.key}-x`, extras, unit: c.unit + value }
+          : c);
+      }
+      // Solo algunas unidades lo llevan: separamos la línea en dos.
+      const rest = { ...line, qty: line.qty - qty };
+      const withExtra = {
+        ...line,
+        key: `${line.key}-x${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        qty,
+        extras,
+        unit: line.unit + value,
+      };
+      return [...prev.slice(0, idx), rest, withExtra, ...prev.slice(idx + 1)];
+    });
+    const scope = qty >= item.qty ? 'todo el producto' : `${qty} de ${item.qty} unidades`;
+    showToast(`➕ ${cleanName} agregado a ${scope}`);
     return true;
   };
 
@@ -752,7 +769,7 @@ export default function App() {
               <ExtraItemModal
                 itemName={cart.find((c) => c.key === modal.cartKey)?.name || ''}
                 itemQty={cart.find((c) => c.key === modal.cartKey)?.qty || 1}
-                onAdd={(name, amount) => addExtraToItem(modal.cartKey, name, amount)}
+                onAdd={(name, amount, qty) => addExtraToItem(modal.cartKey, name, amount, qty)}
                 onClose={() => setModal({ type: 'none' })}
               />
             )}
