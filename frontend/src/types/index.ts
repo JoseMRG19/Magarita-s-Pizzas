@@ -81,6 +81,11 @@ export interface BordePrices {
   XL: number;
 }
 
+export interface CartExtra {
+  name: string;
+  amount: number;
+}
+
 export interface CartItem {
   key: string;
   productId: string;
@@ -88,5 +93,7 @@ export interface CartItem {
   size: string;
   borde: boolean;
   unit: number;
+  baseUnit?: number;
+  extras?: CartExtra[];
   qty: number;
 }

@@ -8,6 +8,7 @@ import { DEFAULT_BORDE, DEFAULT_CATS, STATUS_ACTION, STATUS_LABELS, STATUS_NEXT,
 import { cop } from './utils/format';
 import { localDateKey } from './utils/date';
 import { calcUnit, getBordePrice } from './utils/pricing';
+import { decodeItemSize, displayItemSize, encodeItemSize, extrasTotal } from './utils/extras';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ProductCard } from './components/ProductCard';
 import { CartLines } from './components/CartLines';
@@ -20,6 +21,7 @@ import { CategoriesModal } from './components/modals/CategoriesModal';
 import { HistoryModal } from './components/modals/HistoryModal';
 import { AuditModal } from './components/modals/AuditModal';
 import { QrModal } from './components/modals/QrModal';
+import { ExtraItemModal } from './components/modals/ExtraItemModal';
 
 type Mode = 'pc' | 'mob';
 type QFilter = 'all' | 'pending' | 'ready' | 'delivered';
@@ -33,7 +35,8 @@ type ModalState =
   | { type: 'categories' }
   | { type: 'bordes' }
   | { type: 'history' }
-  | { type: 'audit' };
+  | { type: 'audit' }
+  | { type: 'extra'; cartKey: string };
 
 export default function App() {
   const [user, setUser] = useState<User | null>(() => {
@@ -264,7 +267,7 @@ export default function App() {
     setCart((prev) => {
       const ex = prev.find((c) => c.key === key);
       if (ex) return prev.map((c) => (c.key === key ? { ...c, qty: c.qty + 1 } : c));
-      return [...prev, { key, productId: p.id, name: p.name, size, borde: b, unit, qty: 1 }];
+      return [...prev, { key, productId: p.id, name: p.name, size, borde: b, unit, baseUnit: unit, extras: [], qty: 1 }];
     });
   };
 
@@ -282,9 +285,37 @@ export default function App() {
     const key = `extra-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setCart((prev) => [
       ...prev,
-      { key, productId: 'extra', name: `Extra: ${clean}`, size: 'Adicional', borde: false, unit: value, qty: 1 },
+      { key, productId: 'extra', name: `Extra: ${clean}`, size: 'Adicional', borde: false, unit: value, baseUnit: value, extras: [], qty: 1 },
     ]);
     showToast(`➕ Adicional agregado: ${clean}`);
+    return true;
+  };
+
+  const addExtraToItem = (cartKey: string, name: string, amount: number): boolean => {
+    const cleanName = name.trim();
+    const value = Math.round(Number(amount));
+    if (!cleanName) {
+      showToast('⚠️ Escribe el ingrediente adicional.');
+      return false;
+    }
+    if (!Number.isFinite(value) || value <= 0) {
+      showToast('⚠️ Ingresa un monto válido para el adicional.');
+      return false;
+    }
+    const item = cart.find((c) => c.key === cartKey);
+    if (!item) {
+      showToast('⚠️ El producto ya no está en el pedido.');
+      return false;
+    }
+    setCart((prev) => prev.map((c) => {
+      if (c.key !== cartKey) return c;
+      const hadExtras = (c.extras || []).length > 0;
+      const extras = [...(c.extras || []), { name: cleanName, amount: value }];
+      // Si la línea aún no tenía adicionales, le cambiamos la clave para que
+      // agregar el mismo producto de nuevo no se mezcle con esta línea.
+      return { ...c, key: hadExtras ? c.key : `${c.key}-x`, extras, unit: c.unit + value };
+    }));
+    showToast(`➕ ${cleanName} agregado a ${item.name}`);
     return true;
   };
 
@@ -306,15 +337,22 @@ export default function App() {
     setClient(order.client || '');
     setPhone(order.phone || '');
     setAddr(order.addr || '');
-    setCart((order.items || []).map((i) => ({
-      key: `${i.product_id}-${i.size}-${i.borde ? 'b' : 'n'}-${Math.random()}`,
-      productId: i.product_id,
-      name: i.name,
-      size: i.size,
-      borde: !!i.borde,
-      qty: i.qty,
-      unit: i.qty ? i.total / i.qty : i.total,
-    })));
+    setCart((order.items || []).map((i) => {
+      const { base, extras } = decodeItemSize(i.size);
+      const unit = i.qty ? i.total / i.qty : i.total;
+      const baseUnit = Math.max(0, Math.round(unit - extrasTotal(extras)));
+      return {
+        key: `${i.product_id}-${base}-${i.borde ? 'b' : 'n'}-${Math.random()}`,
+        productId: i.product_id,
+        name: i.name,
+        size: base,
+        borde: !!i.borde,
+        qty: i.qty,
+        unit,
+        baseUnit,
+        extras,
+      };
+    }));
     setMobSheet(false);
     setMobTab('menu');
   };
@@ -354,7 +392,7 @@ export default function App() {
       items: cart.map((c) => ({
         product_id: c.productId,
         name: c.name,
-        size: c.size,
+        size: encodeItemSize(c.size, c.extras || []),
         borde: c.borde,
         qty: c.qty,
         total: c.unit * c.qty,
@@ -437,7 +475,7 @@ export default function App() {
       o.addr,
       o.delivery,
       o.pay,
-      ...(o.items || []).map((i) => `${i.name} ${i.size}`),
+      ...(o.items || []).map((i) => `${i.name} ${displayItemSize(i.size)}`),
     ].join(' ').toLowerCase();
     return hay.includes(q);
   });
@@ -593,7 +631,7 @@ export default function App() {
             <h2>🧾 PEDIDO ACTUAL</h2>
             <button className="btn-xs" onClick={clearCart}>Vaciar</button>
           </div>
-          <div className="panel-body"><CartLines cart={cart} onQty={updateQty} /></div>
+          <div className="panel-body"><CartLines cart={cart} onQty={updateQty} onExtra={(key) => setModal({ type: 'extra', cartKey: key })} /></div>
           <CheckoutBox
             delivery={delivery} pay={pay} client={client} phone={phone} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
             deliveryFee={deliveryFee}
@@ -654,7 +692,7 @@ export default function App() {
                     <h2 style={{ margin: 0, fontFamily: 'Anton, sans-serif', fontWeight: 400 }}>Confirmar Pedido</h2>
                     <button className="btn-xs" onClick={() => setMobSheet(false)}>✕</button>
                   </div>
-                  <div style={{ maxHeight: 170, overflowY: 'auto' }}><CartLines cart={cart} onQty={updateQty} /></div>
+                  <div style={{ maxHeight: 170, overflowY: 'auto' }}><CartLines cart={cart} onQty={updateQty} onExtra={(key) => setModal({ type: 'extra', cartKey: key })} /></div>
                   <CheckoutBox
                     delivery={delivery} pay={pay} client={client} phone={phone} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
                     deliveryFee={deliveryFee}
@@ -710,6 +748,14 @@ export default function App() {
             {modal.type === 'bordes' && <BordesModal prices={bordePrices} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
             {modal.type === 'history' && <HistoryModal onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'audit' && <AuditModal onClose={() => setModal({ type: 'none' })} />}
+            {modal.type === 'extra' && (
+              <ExtraItemModal
+                itemName={cart.find((c) => c.key === modal.cartKey)?.name || ''}
+                itemQty={cart.find((c) => c.key === modal.cartKey)?.qty || 1}
+                onAdd={(name, amount) => addExtraToItem(modal.cartKey, name, amount)}
+                onClose={() => setModal({ type: 'none' })}
+              />
+            )}
           </div>
         </div>
       )}

@@ -1,10 +1,11 @@
 import type { Order } from '../../types';
 import { cop } from '../../utils/format';
+import { displayItemSize } from '../../utils/extras';
 
 export function TicketModal({ order: o, onClose }: { order: Order; onClose: () => void }) {
   const handlePrint = () => {
     const itemsHtml = (o.items || []).map((i) => `
-      <div class="row"><span>${i.qty}x ${i.name} (${i.size})</span><span>${cop(i.total)}</span></div>
+      <div class="row"><span>${i.qty}x ${i.name} (${displayItemSize(i.size)})</span><span>${cop(i.total)}</span></div>
       ${i.borde ? '<div>  + Borde de queso</div>' : ''}
     `).join('');
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Ticket #${String(o.id).padStart(4, '0')}</title>
@@ -53,7 +54,7 @@ export function TicketModal({ order: o, onClose }: { order: Order; onClose: () =
         <hr />
         {(o.items || []).map((i, idx) => (
           <div key={idx}>
-            <div className="row"><span>{i.qty}x {i.name} ({i.size})</span><span>{cop(i.total)}</span></div>
+            <div className="row"><span>{i.qty}x {i.name} ({displayItemSize(i.size)})</span><span>{cop(i.total)}</span></div>
             {i.borde ? <div>  + Borde de queso</div> : null}
           </div>
         ))}

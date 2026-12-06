@@ -1,5 +1,6 @@
 import type { Order } from '../types';
 import { cop } from '../utils/format';
+import { displayItemSize } from '../utils/extras';
 import { STATUS_ACTION, STATUS_LABELS } from '../constants';
 
 export function OrderCard({ order: o, onTicket, onToggle, onEdit, onDelete, showUser }: { order: Order; onTicket: () => void; onToggle: () => void; onEdit: () => void; onDelete?: () => void; showUser?: boolean }) {
@@ -16,7 +17,7 @@ export function OrderCard({ order: o, onTicket, onToggle, onEdit, onDelete, show
       {showUser && o.user_name ? <div className="order-meta">👤 Mesero: {o.user_name}</div> : null}
       <div className="order-items">
         {(o.items || []).map((i, idx) => (
-          <div key={idx}><span>{i.qty}x {i.name} ({i.size}){i.borde ? ' +Borde' : ''}</span><span>{cop(i.total)}</span></div>
+          <div key={idx}><span>{i.qty}x {i.name} ({displayItemSize(i.size)}){i.borde ? ' +Borde' : ''}</span><span>{cop(i.total)}</span></div>
         ))}
       </div>
       <div className="order-foot">

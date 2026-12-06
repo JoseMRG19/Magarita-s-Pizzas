@@ -17,7 +17,7 @@ export function ExtraAdder({ onAdd }: { onAdd: (name: string, amount: number) =>
   return (
     <div className="extra-box">
       <button type="button" className="extra-toggle" onClick={() => setOpen((v) => !v)}>
-        {open ? '➖ Cerrar adicional' : '➕ Agregar ingrediente adicional'}
+        {open ? '➖ Cerrar adicional general' : '➕ Adicional general (sin producto)'}
       </button>
       {open && (
         <div className="extra-form">
@@ -43,7 +43,7 @@ export function ExtraAdder({ onAdd }: { onAdd: (name: string, amount: number) =>
             </button>
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-            Escribe el ingrediente y el monto que se cobra por el adicional.
+            Para un producto específico usa el botón <b>＋ Adicional</b> en el pedido actual.
           </div>
         </div>
       )}

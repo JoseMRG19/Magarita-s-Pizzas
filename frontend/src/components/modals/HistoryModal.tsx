@@ -2,6 +2,7 @@
 import type { Order } from '../../types';
 import { api } from '../../api';
 import { cop } from '../../utils/format';
+import { displayItemSize } from '../../utils/extras';
 import { localDateKey } from '../../utils/date';
 import { STATUS_LABELS } from '../../constants';
 
@@ -88,7 +89,7 @@ export function HistoryModal({ onClose }: { onClose: () => void }) {
               <div style={{ marginTop: 8 }}>
                 {(selected.items || []).map((i, idx) => (
                   <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, padding: '2px 0' }}>
-                    <span>{i.qty}x {i.name} ({i.size}){i.borde ? ' +borde' : ''}</span>
+                    <span>{i.qty}x {i.name} ({displayItemSize(i.size)}){i.borde ? ' +borde' : ''}</span>
                     <span>{cop(i.total)}</span>
                   </div>
                 ))}
