@@ -225,6 +225,10 @@ func seedInitialCategories(uc *usecase.OrderUseCase) {
 		"Lasañas",
 		"Calzones",
 		"Bebidas",
+		"Asados",
+		"Perros",
+		"Hamburguesas",
+		"Sodas",
 	})
 }
 
@@ -261,13 +265,30 @@ func seedInitialProducts(uc *usecase.OrderUseCase) {
 		{ID: "z3", Cat: "Calzones", Name: "Rústico de Carne", Desc: "Carne, chorizo, tocineta, cebolla caramelizada y extra de queso.", Emoji: "🥟", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Small", Price: 25000}}},
 		{ID: "z4", Cat: "Calzones", Name: "Hawaiano di Lusso", Desc: "Pollo, piña, tocineta y queso.", Emoji: "🥟", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Small", Price: 25000}}},
 		{ID: "z5", Cat: "Calzones", Name: "4 Carnes", Desc: "Pollo, salami, tocineta, queso mozzarella y queso parmesano.", Emoji: "🥟", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Small", Price: 25000}}},
-		{ID: "b1", Cat: "Bebidas", Name: "Soda Bretaña", Desc: "", Emoji: "🥤", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 4000}}},
+		{ID: "b1", Cat: "Bebidas", Name: "Soda Bretaña", Desc: "", Emoji: "🥤", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 5000}}},
 		{ID: "b2", Cat: "Bebidas", Name: "Soda Hatsu", Desc: "", Emoji: "🥤", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 5000}}},
 		{ID: "b3", Cat: "Bebidas", Name: "Agua", Desc: "", Emoji: "💧", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 2500}}},
 		{ID: "b4", Cat: "Bebidas", Name: "Gaseosa", Desc: "", Emoji: "🥤", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "400 ml", Price: 5000}}},
 		{ID: "b5", Cat: "Bebidas", Name: "Jugo Hit", Desc: "", Emoji: "🧃", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Litro", Price: 7000}}},
 		{ID: "b6", Cat: "Bebidas", Name: "Gaseosa Postobón", Desc: "", Emoji: "🥤", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "400 ml", Price: 4000}, {Name: "Litro", Price: 6000}}},
 		{ID: "b7", Cat: "Bebidas", Name: "Coca-Cola", Desc: "", Emoji: "🥤", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Litro", Price: 7000}}},
+		{ID: "b8", Cat: "Bebidas", Name: "Coca-Cola 1.5 L", Desc: "", Emoji: "🥤", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Litro y medio", Price: 8000}}},
+		{ID: "a1", Cat: "Asados", Name: "Carne Churrasco 300 gr", Desc: "Carne churrasco a la parrilla, 300 gr.", Emoji: "🥩", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Porción", Price: 35000}}},
+		{ID: "a2", Cat: "Asados", Name: "Punta Gorda 300 gr", Desc: "Punta gorda a la parrilla, 300 gr.", Emoji: "🥩", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Porción", Price: 45000}}},
+		{ID: "a3", Cat: "Asados", Name: "Pechuga 300 gr", Desc: "Pechuga de pollo a la parrilla, 300 gr.", Emoji: "🍗", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Porción", Price: 26000}}},
+		{ID: "a4", Cat: "Asados", Name: "Mixto 300 gr", Desc: "Carne y pollo a la parrilla, 300 gr.", Emoji: "🍖", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Porción", Price: 40000}}},
+		{ID: "pr1", Cat: "Perros", Name: "Perro Americano", Desc: "Salchicha americana, tocineta, papita chongo, salsa de la casa y queso mozzarella.", Emoji: "🌭", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 13000}}},
+		{ID: "pr2", Cat: "Perros", Name: "Perro Suizo", Desc: "Salchicha suiza, queso mozzarella, papita chongo y salsa de la casa.", Emoji: "🌭", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 18000}}},
+		{ID: "pr3", Cat: "Perros", Name: "Perro Pollo Especial", Desc: "Pollo, salchicha americana, maíz, queso mozzarella, queso costeño, salsa de la casa y papita chongo.", Emoji: "🌭", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 21000}}},
+		{ID: "pr4", Cat: "Perros", Name: "Perro 4 Carnes", Desc: "Salchicha suiza, pollo, ranchera, jamón, queso mozzarella y salsa de la casa.", Emoji: "🌭", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 22000}}},
+		{ID: "pr5", Cat: "Perros", Name: "Perro Súper Especial Margarita's", Desc: "Pollo, carne, butifarra, chorizo, tocineta y queso mozzarella.", Emoji: "🌭", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 25000}}},
+		{ID: "h1", Cat: "Hamburguesas", Name: "Hamburguesa Clásica", Desc: "Carne, tocineta, tomate, papita chongo y salsas de la casa.", Emoji: "🍔", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 20000}}},
+		{ID: "h2", Cat: "Hamburguesas", Name: "Hamburguesa de Pollo Especial", Desc: "Pechuga, chorizo, papita chongo, queso mozzarella y salsa de la casa.", Emoji: "🍔", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 22000}}},
+		{ID: "h3", Cat: "Hamburguesas", Name: "Hamburguesa Margarita's", Desc: "Carne, mermelada de tocineta y cebolla caramelizada, queso mozzarella, salsa de la casa y pepinillos.", Emoji: "🍔", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 25000}}},
+		{ID: "h4", Cat: "Hamburguesas", Name: "Hamburguesa Súper Especial", Desc: "Carne, pechuga, queso mozzarella, dip de queso crema con pimentón y tocineta.", Emoji: "🍔", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 27000}}},
+		{ID: "sd1", Cat: "Sodas", Name: "Soda Frutos Rojos", Desc: "Soda artesanal de frutos rojos.", Emoji: "🍹", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 9000}}},
+		{ID: "sd2", Cat: "Sodas", Name: "Soda Mango Biche", Desc: "Soda artesanal de mango biche.", Emoji: "🍹", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 9000}}},
+		{ID: "sd3", Cat: "Sodas", Name: "Soda Maracuyá", Desc: "Soda artesanal de maracuyá.", Emoji: "🍹", Tag: "", Borde: 0, Active: true, Sizes: []domain.ProductSize{{Name: "Unidad", Price: 9000}}},
 	}
 	_ = uc.SeedInitialProducts(initialProducts)
 }
