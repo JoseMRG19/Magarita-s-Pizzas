@@ -85,6 +85,7 @@ export default function App() {
   const [selBorde, setSelBorde] = useState<Record<string, boolean>>({});
   const [cart, setCart] = useState<CartItem[]>([]);
   const [editingOrderId, setEditingOrderId] = useState<number | null>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
   const [delivery, setDelivery] = useState('Domicilio');
   const [deliveryFee, setDeliveryFee] = useState('');
   const [pay, setPay] = useState('Efectivo');
@@ -128,9 +129,10 @@ export default function App() {
     return () => window.removeEventListener('mp:unauthorized', onUnauthorized);
   }, []);
 
-  const loadAll = async () => {
+  const loadAll = async (opts?: { silent?: boolean }) => {
+    const silent = !!opts?.silent;
+    if (!silent) setLoading(true);
     try {
-      setLoading(true);
       const [p, o, s, c, bp] = await Promise.all([
         api.getProducts(),
         api.getOrders(),
@@ -138,16 +140,18 @@ export default function App() {
         api.getCategories().catch(() => []),
         api.getBordePrices().catch(() => DEFAULT_BORDE),
       ]);
-      setProducts(p || []);
-      setOrders(o || []);
-      setSummary(s);
-      setCategories(c || []);
+      setProducts(Array.isArray(p) ? p : []);
+      setOrders(Array.isArray(o) ? o : []);
+      setSummary(s ?? null);
+      setCategories(Array.isArray(c) ? c : []);
       setBordePrices(bp || DEFAULT_BORDE);
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Error cargando datos');
+      const msg = e instanceof Error ? e.message : 'Error cargando datos';
+      if (!silent) setError(msg);
+      else console.warn('Refresh silencioso falló:', msg);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -155,8 +159,9 @@ export default function App() {
     if (!user) return;
     loadAll();
     const t = setInterval(() => {
-      api.getOrders().then(setOrders).catch(() => {});
-      api.getSummary().then(setSummary).catch(() => {});
+      if (document.hidden) return;
+      api.getOrders().then((o) => { if (Array.isArray(o)) setOrders(o); }).catch(() => {});
+      api.getSummary().then((s) => { if (s) setSummary(s); }).catch(() => {});
     }, 10000);
     return () => clearInterval(t);
   }, [user]);
@@ -375,9 +380,16 @@ export default function App() {
     );
   };
 
-  const clearCart = () => setCart([]);
+  const clearCart = () => {
+    if (savingOrder) return;
+    setCart([]);
+  };
 
   const startEditOrder = (order: Order) => {
+    if (savingOrder) {
+      showToast('⏳ Espera a que termine de guardarse el pedido actual.');
+      return;
+    }
     setEditingOrderId(order.id);
     setDelivery(order.delivery || 'Domicilio');
     setDeliveryFee(order.delivery_fee ? String(order.delivery_fee) : '');
@@ -417,6 +429,7 @@ export default function App() {
   };
 
   const submitOrder = async (source: string) => {
+    if (savingOrder) return;
     if (!cart.length) return;
     if (delivery === 'Domicilio' && (!deliveryFee.trim() || !Number.isFinite(Number(deliveryFee)) || Number(deliveryFee) < 0)) {
       showToast('⚠️ Ingresa el valor del domicilio.');
@@ -443,10 +456,11 @@ export default function App() {
         size: encodeItemSize(c.size, c.extras || []),
         borde: c.borde,
         qty: c.qty,
-        total: c.unit * c.qty,
+        total: Math.round(c.unit * c.qty * 100) / 100,
       })),
     };
 
+    setSavingOrder(true);
     try {
       if (editingOrderId) {
         const updated = await api.updateOrder({ ...payload, id: editingOrderId });
@@ -464,9 +478,12 @@ export default function App() {
       setDeliveryFee('');
       setEditingOrderId(null);
       setMobSheet(false);
-      await loadAll();
+      // Refresca en segundo plano: no bloquea la UI ni borra el carrito si falla.
+      void loadAll({ silent: true });
     } catch (e) {
       showToast(`Error: ${e instanceof Error ? e.message : 'no se pudo guardar el pedido'}`);
+    } finally {
+      setSavingOrder(false);
     }
   };
 
@@ -686,6 +703,7 @@ export default function App() {
             onDelivery={setDelivery} onPay={setPay} onClient={setClient} onPhone={setPhone} onAddr={setAddr} onDeliveryFee={setDeliveryFee}
             onAddExtra={addExtra}
             onSubmit={() => submitOrder('💻 Caja PC')} submitLabel={editingOrderId ? '✏️ Actualizar pedido' : '💾 Guardar pedido'}
+            submitting={savingOrder}
             editingOrderId={editingOrderId} onCancelEdit={cancelEditOrder}
           />
         </section>
@@ -747,6 +765,7 @@ export default function App() {
                     onDelivery={setDelivery} onPay={setPay} onClient={setClient} onPhone={setPhone} onAddr={setAddr} onDeliveryFee={setDeliveryFee}
                     onAddExtra={addExtra}
                     onSubmit={() => submitOrder('📱 Celular')} submitLabel={editingOrderId ? '✏️ Actualizar pedido' : '🚀 Enviar Pedido a Caja'}
+                    submitting={savingOrder}
                     editingOrderId={editingOrderId} onCancelEdit={cancelEditOrder}
                   />
                 </div>
@@ -796,14 +815,28 @@ export default function App() {
             {modal.type === 'bordes' && <BordesModal prices={bordePrices} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
             {modal.type === 'history' && <HistoryModal onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'audit' && <AuditModal onClose={() => setModal({ type: 'none' })} />}
-            {modal.type === 'extra' && (
-              <ExtraItemModal
-                itemName={cart.find((c) => c.key === modal.cartKey)?.name || ''}
-                itemQty={cart.find((c) => c.key === modal.cartKey)?.qty || 1}
-                onAdd={(name, amount, qty) => addExtraToItem(modal.cartKey, name, amount, qty)}
-                onClose={() => setModal({ type: 'none' })}
-              />
-            )}
+            {modal.type === 'extra' && (() => {
+              const target = cart.find((c) => c.key === modal.cartKey);
+              if (!target) {
+                return (
+                  <>
+                    <h3>Producto no disponible</h3>
+                    <p style={{ fontSize: 13, color: 'var(--muted)' }}>El producto ya no está en el pedido actual.</p>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+                      <button className="btn-xs" onClick={() => setModal({ type: 'none' })}>Cerrar</button>
+                    </div>
+                  </>
+                );
+              }
+              return (
+                <ExtraItemModal
+                  itemName={target.name}
+                  itemQty={target.qty}
+                  onAdd={(name, amount, qty) => addExtraToItem(modal.cartKey, name, amount, qty)}
+                  onClose={() => setModal({ type: 'none' })}
+                />
+              );
+            })()}
           </div>
         </div>
       )}
