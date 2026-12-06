@@ -6,10 +6,10 @@ export function CartLines({ cart, onQty }: { cart: CartItem[]; onQty: (key: stri
   return (
     <>
       {cart.map((c) => (
-        <div className="cart-line" key={c.key}>
+        <div className={`cart-line ${c.productId === 'extra' ? 'extra' : ''}`} key={c.key}>
           <div>
             <b>{c.name}</b>
-            <small>Tam: {c.size}{c.borde ? ' + Borde queso' : ''} · {cop(c.unit)}</small>
+            <small>{c.size === 'Adicional' ? 'Adicional' : `Tam: ${c.size}`}{c.borde ? ' + Borde queso' : ''} · {cop(c.unit)}</small>
           </div>
           <div className="qty-ctrl">
             <button onClick={() => onQty(c.key, -1)}>-</button>

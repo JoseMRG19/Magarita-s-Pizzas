@@ -1,13 +1,15 @@
 import { cop } from '../utils/format';
+import { ExtraAdder } from './ExtraAdder';
 
 export function CheckoutBox(props: {
   delivery: string; pay: string; client: string; phone: string; addr: string; total: number; disabled: boolean;
   deliveryFee: string;
   onDelivery: (v: string) => void; onPay: (v: string) => void; onClient: (v: string) => void; onPhone: (v: string) => void; onAddr: (v: string) => void; onDeliveryFee: (v: string) => void;
+  onAddExtra: (name: string, amount: number) => boolean;
   onSubmit: () => void; submitLabel: string;
   editingOrderId?: number | null; onCancelEdit?: () => void;
 }) {
-  const { delivery, pay, client, phone, addr, total, disabled, deliveryFee, onDelivery, onPay, onClient, onPhone, onAddr, onDeliveryFee, onSubmit, submitLabel, editingOrderId, onCancelEdit } = props;
+  const { delivery, pay, client, phone, addr, total, disabled, deliveryFee, onDelivery, onPay, onClient, onPhone, onAddr, onDeliveryFee, onAddExtra, onSubmit, submitLabel, editingOrderId, onCancelEdit } = props;
   return (
     <div className="checkout-box">
       {editingOrderId ? (
@@ -51,6 +53,7 @@ export function CheckoutBox(props: {
           </button>
         ))}
       </div>
+      <ExtraAdder onAdd={onAddExtra} />
       {delivery === 'Domicilio' && (
         <div className="total-row" style={{ fontSize: 13, color: 'var(--muted)' }}>
           <span>Domicilio</span>

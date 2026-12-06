@@ -441,6 +441,26 @@
     font-size: 13px;
   }
   .cart-line small { display: block; color: var(--muted); font-size: 11.5px; }
+  .cart-line.extra {
+    border-left: 3px solid var(--gold);
+    padding-left: 8px;
+    background: rgba(226, 169, 59, .06);
+  }
+  .extra-box { display: flex; flex-direction: column; gap: 6px; }
+  .extra-toggle {
+    border: 1px dashed var(--line);
+    background: transparent;
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: left;
+  }
+  .extra-toggle:hover { border-color: var(--gold); color: var(--text); }
+  .extra-form { display: flex; flex-direction: column; gap: 6px; }
+  .extra-row { display: flex; gap: 6px; }
+  .extra-row .field { flex: 1; }
   .qty-ctrl { display: flex; align-items: center; gap: 6px; }
   .qty-ctrl button {
     width: 26px; height: 26px; border-radius: 50%;

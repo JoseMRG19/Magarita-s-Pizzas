@@ -268,6 +268,26 @@ export default function App() {
     });
   };
 
+  const addExtra = (name: string, amount: number): boolean => {
+    const clean = name.trim();
+    const value = Math.round(Number(amount));
+    if (!clean) {
+      showToast('⚠️ Escribe el ingrediente adicional.');
+      return false;
+    }
+    if (!Number.isFinite(value) || value <= 0) {
+      showToast('⚠️ Ingresa un monto válido para el adicional.');
+      return false;
+    }
+    const key = `extra-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setCart((prev) => [
+      ...prev,
+      { key, productId: 'extra', name: `Extra: ${clean}`, size: 'Adicional', borde: false, unit: value, qty: 1 },
+    ]);
+    showToast(`➕ Adicional agregado: ${clean}`);
+    return true;
+  };
+
   const updateQty = (key: string, delta: number) => {
     setCart((prev) =>
       prev
@@ -578,6 +598,7 @@ export default function App() {
             delivery={delivery} pay={pay} client={client} phone={phone} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
             deliveryFee={deliveryFee}
             onDelivery={setDelivery} onPay={setPay} onClient={setClient} onPhone={setPhone} onAddr={setAddr} onDeliveryFee={setDeliveryFee}
+            onAddExtra={addExtra}
             onSubmit={() => submitOrder('💻 Caja PC')} submitLabel={editingOrderId ? '✏️ Actualizar pedido' : '💾 Guardar pedido'}
             editingOrderId={editingOrderId} onCancelEdit={cancelEditOrder}
           />
@@ -638,6 +659,7 @@ export default function App() {
                     delivery={delivery} pay={pay} client={client} phone={phone} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
                     deliveryFee={deliveryFee}
                     onDelivery={setDelivery} onPay={setPay} onClient={setClient} onPhone={setPhone} onAddr={setAddr} onDeliveryFee={setDeliveryFee}
+                    onAddExtra={addExtra}
                     onSubmit={() => submitOrder('📱 Celular')} submitLabel={editingOrderId ? '✏️ Actualizar pedido' : '🚀 Enviar Pedido a Caja'}
                     editingOrderId={editingOrderId} onCancelEdit={cancelEditOrder}
                   />
