@@ -299,6 +299,41 @@
         }
       }
     },
+    "/api/settings/printer": {
+      "get": {
+        "tags": ["Configuración"],
+        "summary": "Impresora configurada y lista de impresoras instaladas (admin)",
+        "responses": {
+          "200": {
+            "description": "Configuración de impresora",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "name": { "type": "string" }, "source": { "type": "string" }, "installed": { "type": "array", "items": { "type": "string" } } } } } }
+          },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "put": {
+        "tags": ["Configuración"],
+        "summary": "Guarda el nombre de la impresora (admin)",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } } } } },
+        "responses": {
+          "200": { "description": "Configuración actualizada" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/settings/printer/test": {
+      "post": {
+        "tags": ["Configuración"],
+        "summary": "Imprime una tirilla de prueba (admin)",
+        "requestBody": { "required": false, "content": { "application/json": { "schema": { "type": "object", "properties": { "name": { "type": "string" } } } } } },
+        "responses": {
+          "200": { "description": "Tirilla enviada" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "502": { "description": "No se pudo imprimir (impresora apagada o mal configurada)" }
+        }
+      }
+    },
     "/api/audit": {
       "get": {
         "tags": ["Auditoría"],

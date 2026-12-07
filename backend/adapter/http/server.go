@@ -88,6 +88,9 @@ func (s *Server) RegisterRoutes() {
 	// Configuración
 	s.mux.HandleFunc("GET /api/settings/bordes", s.auth(s.handleGetBordePrices))
 	s.mux.HandleFunc("PUT /api/settings/bordes", s.admin(s.handleSetBordePrices))
+	s.mux.HandleFunc("GET /api/settings/printer", s.admin(s.handleGetPrinterSettings))
+	s.mux.HandleFunc("PUT /api/settings/printer", s.admin(s.handleSetPrinterSettings))
+	s.mux.HandleFunc("POST /api/settings/printer/test", s.admin(s.handleTestPrinter))
 }
 
 // Handler devuelve el servidor HTTP con CORS, recuperación de pánicos y cabeceras seguras.

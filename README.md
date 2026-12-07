@@ -127,20 +127,18 @@ El botón **🖨️ Imprimir** del ticket envía la tirilla en **ESC/POS** direc
 
 El botón **Navegador** queda como respaldo para imprimir con el diálogo de Windows (PDF o impresora normal).
 
-### Configurar la impresora
+### Configurar la impresora (admin, vista escritorio)
 
-El nombre debe coincidir con el que muestra **Windows → Impresoras y escáneres**:
+1. Instala la impresora en Windows (USB o red) y confirma con la página de prueba.
+2. Entra como **admin** en la vista de escritorio y abre **🖨️ Impresora** en la barra superior.
+3. Elige la impresora de la lista (o escribe el nombre exacto) y pulsa **💾 Guardar**.
+4. Pulsa **🧪 Probar impresión** para verificar que responde.
 
-1. Instala la impresora (USB o red) y confirma con la página de prueba de Windows.
-2. Crea un archivo `impresora.txt` junto a `MargaritasPOS.exe` con el nombre exacto:
+El panel solo lo ve el administrador en la vista de escritorio. Los meseros, desde el teléfono, solo usan el botón de imprimir del ticket.
 
-   ```text
-   POS-80
-   ```
+Si el nombre no existe, el error muestra las impresoras instaladas en el PC para corregirlo.
 
-3. Reinicia el POS.
-
-También se puede definir con la variable de entorno `MP_PRINTER`. Si no hay configuración se usa `POS-80`.
+Alternativa sin panel: crear `impresora.txt` junto a `MargaritasPOS.exe` con el nombre exacto, o definir la variable `MP_PRINTER`. Si no hay configuración se usa `POS-80`.
 
 Si la impresora está apagada, sin papel o con otro nombre, el pedido se guarda igual y el error aparece en la ventana del ticket.
 
@@ -194,6 +192,8 @@ Requieren token:
 - `POST /api/orders/status`
 - `POST /api/orders/ready/{id}`, `POST /api/orders/en_cocina/{id}`
 - `GET /api/orders/summary?date=YYYY-MM-DD`
+- `GET /api/settings/bordes` (precios de borde)
+- `GET/PUT /api/settings/printer`, `POST /api/settings/printer/test` (admin)
 - `GET /api/orders/print?id=<id>`
 - `POST /api/orders/print` (imprime en la térmica del PC)
 - `POST /api/users` (admin)

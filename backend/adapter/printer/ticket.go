@@ -5,6 +5,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/JoseMRG19/Magarita-s-Pizzas/backend/domain"
 )
@@ -104,7 +105,41 @@ func TicketText(o domain.Order) string {
 
 // TicketBytes devuelve la tirilla lista para enviar a una térmica ESC/POS.
 func TicketBytes(o domain.Order) []byte {
-	text := strings.TrimRight(TicketText(o), "\n")
+	return escposFromText(TicketText(o))
+}
+
+// TestTicket arma una tirilla corta para verificar la impresora.
+func TestTicket(printerName string) []byte {
+	name := strings.TrimSpace(printerName)
+	if name == "" {
+		name = "(sin nombre)"
+	}
+
+	var b strings.Builder
+	b.WriteString(padCenter("MARGARITA'S PIZZAS", lineWidth))
+	b.WriteByte('\n')
+	b.WriteString(padCenter("PRUEBA DE IMPRESORA", lineWidth))
+	b.WriteByte('\n')
+	b.WriteString(strings.Repeat("=", lineWidth))
+	b.WriteByte('\n')
+	for _, line := range wrapText("Impresora: "+name, lineWidth) {
+		b.WriteString(line)
+		b.WriteByte('\n')
+	}
+	b.WriteString("Fecha: " + time.Now().Format("2006-01-02 15:04"))
+	b.WriteByte('\n')
+	b.WriteString(strings.Repeat("-", lineWidth))
+	b.WriteByte('\n')
+	b.WriteString(padCenter("Si lees esto, la impresora funciona.", lineWidth))
+	b.WriteByte('\n')
+	b.WriteString(padCenter("Gracias por su compra!", lineWidth))
+	b.WriteByte('\n')
+
+	return escposFromText(b.String())
+}
+
+func escposFromText(text string) []byte {
+	text = strings.TrimRight(text, "\n")
 
 	out := make([]byte, 0, len(text)+64)
 	out = append(out, escInit...)

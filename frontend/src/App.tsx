@@ -18,6 +18,7 @@ import { TicketModal } from './components/modals/TicketModal';
 import { ExcelModal } from './components/modals/ExcelModal';
 import { BordesModal } from './components/modals/BordesModal';
 import { CategoriesModal } from './components/modals/CategoriesModal';
+import { PrinterModal } from './components/modals/PrinterModal';
 import { HistoryModal } from './components/modals/HistoryModal';
 import { AuditModal } from './components/modals/AuditModal';
 import { QrModal } from './components/modals/QrModal';
@@ -34,6 +35,7 @@ type ModalState =
   | { type: 'products' }
   | { type: 'categories' }
   | { type: 'bordes' }
+  | { type: 'printer' }
   | { type: 'history' }
   | { type: 'audit' }
   | { type: 'extra'; cartKey: string };
@@ -627,6 +629,7 @@ export default function App() {
           {user?.role === 'admin' && <button className="btn-top" onClick={() => { setProductModalMode('edit'); setModal({ type: 'products' }); }}>✏️ Editar Productos</button>}
           {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'categories' })}>📁 Categorías</button>}
           {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'bordes' })}>🧀 Precios de borde</button>}
+          {user?.role === 'admin' && mode === 'pc' && <button className="btn-top" onClick={() => setModal({ type: 'printer' })}>🖨️ Impresora</button>}
           <button className="btn-top" onClick={() => setModal({ type: 'history' })}>🗂️ Historial</button>
           {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'audit' })}>📜 Auditoría</button>}
           <button className="btn-top" onClick={() => setModal({ type: 'qr' })}><span className="dot-live"></span> QR Móvil</button>
@@ -813,6 +816,7 @@ export default function App() {
             {modal.type === 'products' && <ProductsModal products={products} categories={categories} mode={productModalMode} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
             {modal.type === 'categories' && <CategoriesModal categories={categories} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
             {modal.type === 'bordes' && <BordesModal prices={bordePrices} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
+            {modal.type === 'printer' && <PrinterModal onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'history' && <HistoryModal onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'audit' && <AuditModal onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'extra' && (() => {

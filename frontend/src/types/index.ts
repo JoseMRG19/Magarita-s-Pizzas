@@ -81,6 +81,12 @@ export interface BordePrices {
   XL: number;
 }
 
+export interface PrinterSettings {
+  name: string;
+  source: string;
+  installed: string[];
+}
+
 export interface CartExtra {
   name: string;
   amount: number;

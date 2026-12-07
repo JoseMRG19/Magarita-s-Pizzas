@@ -40,7 +40,10 @@ func sendRaw(name string, data []byte) error {
 
 	var handle uintptr
 	if ok, winErr := callWin(procOpenPrinter, uintptr(unsafe.Pointer(printerName)), uintptr(unsafe.Pointer(&handle)), 0); !ok {
-		return fmt.Errorf("no se encontró la impresora %q en Windows: %v", name, winErr)
+		if errno, isErrno := winErr.(syscall.Errno); isErrno && errno == 1801 {
+			return fmt.Errorf("%w: %q", ErrPrinterNotFound, name)
+		}
+		return fmt.Errorf("no se pudo abrir la impresora %q: %v", name, winErr)
 	}
 	defer procClosePrinter.Call(handle)
 
