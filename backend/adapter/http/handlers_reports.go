@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 
+	printerpkg "github.com/JoseMRG19/Magarita-s-Pizzas/backend/adapter/printer"
 	"github.com/JoseMRG19/Magarita-s-Pizzas/backend/domain"
 )
 
@@ -97,43 +97,11 @@ func (s *Server) handlePrintTicket(w http.ResponseWriter, r *http.Request, _ dom
 		return
 	}
 
-	var b strings.Builder
-	fmt.Fprintf(&b, "MARGARITA'S PIZZAS\n")
-	fmt.Fprintf(&b, "Sabanagrande, Atlantico\n")
-	fmt.Fprintf(&b, "PEDIDO #%04d  %s\n", order.ID, order.Time)
-	b.WriteString("--------------------------------\n")
-	fmt.Fprintf(&b, "Entrega: %s\n", order.Delivery)
-	fmt.Fprintf(&b, "Cliente: %s\n", order.Client)
-	if order.Phone != "" {
-		fmt.Fprintf(&b, "Tel: %s\n", order.Phone)
-	}
-	if order.Addr != "" {
-		fmt.Fprintf(&b, "Dir/Nota: %s\n", order.Addr)
-	}
-	fmt.Fprintf(&b, "Pago: %s\n", order.Pay)
-	b.WriteString("--------------------------------\n")
-	for _, item := range order.Items {
-		fmt.Fprintf(&b, "%dx %s (%s)\n", item.Qty, item.Name, item.Size)
-		if item.Borde {
-			b.WriteString("   + Borde de queso\n")
-		}
-		fmt.Fprintf(&b, "   %s\n", formatCOP(item.Total))
-	}
-	if order.Delivery == "Domicilio" && order.DeliveryFee > 0 {
-		b.WriteString("--------------------------------\n")
-		fmt.Fprintf(&b, "Domicilio: %s\n", formatCOP(order.DeliveryFee))
-	}
-	b.WriteString("--------------------------------\n")
-	fmt.Fprintf(&b, "TOTAL: %s\n", formatCOP(order.Total))
-	b.WriteString("--------------------------------\n")
-	b.WriteString("Gracias por su compra!\n")
-
-	text := b.String()
-	escpos := "\x1b@" + text + "\n\n\n\x1dV\x00"
+	text := printerpkg.TicketText(order)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"order_id":      order.ID,
 		"text":          text,
-		"escpos_base64": base64.StdEncoding.EncodeToString([]byte(escpos)),
+		"escpos_base64": base64.StdEncoding.EncodeToString(printerpkg.TicketBytes(order)),
 	})
 }
 

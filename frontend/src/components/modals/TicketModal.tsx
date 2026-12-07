@@ -1,9 +1,33 @@
+import { useState } from 'react';
 import type { Order } from '../../types';
+import { api } from '../../api';
 import { cop } from '../../utils/format';
 import { displayItemSize } from '../../utils/extras';
 
 export function TicketModal({ order: o, onClose }: { order: Order; onClose: () => void }) {
-  const handlePrint = () => {
+  const [printing, setPrinting] = useState(false);
+  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+
+  // Imprime en la térmica configurada del PC (sirve igual desde el teléfono).
+  const handlePrint = async () => {
+    if (printing) return;
+    setPrinting(true);
+    setMessage(null);
+    try {
+      const res = await api.printOrder(o.id);
+      setMessage({ kind: 'ok', text: `Tirilla enviada a ${res.printer}.` });
+    } catch (e) {
+      setMessage({
+        kind: 'error',
+        text: e instanceof Error ? e.message : 'No se pudo imprimir.',
+      });
+    } finally {
+      setPrinting(false);
+    }
+  };
+
+  // Respaldo: abre el diálogo de impresión del navegador (PC con impresora normal).
+  const handleBrowserPrint = () => {
     const itemsHtml = (o.items || []).map((i) => `
       <div class="row"><span>${i.qty}x ${i.name} (${displayItemSize(i.size)})</span><span>${cop(i.total)}</span></div>
       ${i.borde ? '<div>  + Borde de queso</div>' : ''}
@@ -69,8 +93,34 @@ export function TicketModal({ order: o, onClose }: { order: Order; onClose: () =
         <hr />
         <div className="center">¡Gracias por su compra!</div>
       </div>
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-        <button className="btn-xs ok" onClick={handlePrint}>🖨️ Imprimir</button>
+
+      {message ? (
+        <div
+          role="status"
+          style={{
+            margin: '8px 0 0',
+            padding: '8px 10px',
+            borderRadius: 8,
+            fontSize: 13,
+            background: message.kind === 'ok' ? '#e8f6ec' : '#fdecec',
+            color: message.kind === 'ok' ? '#1d6b34' : '#a12020',
+          }}
+        >
+          {message.kind === 'ok' ? '✅ ' : '⚠️ '}
+          {message.text}
+          {message.kind === 'error' ? (
+            <div style={{ marginTop: 4, fontSize: 12, opacity: 0.85 }}>
+              Revisa que la impresora esté encendida, con papel y con el mismo nombre configurado en el PC.
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        <button className="btn-xs ok" onClick={handlePrint} disabled={printing}>
+          {printing ? 'Imprimiendo...' : '🖨️ Imprimir'}
+        </button>
+        <button className="btn-xs" onClick={handleBrowserPrint}>Navegador</button>
         <button className="btn-xs" onClick={onClose}>Cerrar</button>
       </div>
     </>

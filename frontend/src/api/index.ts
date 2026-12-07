@@ -52,12 +52,19 @@ async function request<T>(url: string, init?: RequestInit & { timeoutMs?: number
 
   if (!res.ok) {
     const text = await res.text();
+    let message = text;
+    try {
+      const parsed = JSON.parse(text) as { error?: string };
+      if (parsed && typeof parsed.error === 'string' && parsed.error) message = parsed.error;
+    } catch {
+      // La respuesta no era JSON: se usa el texto tal cual.
+    }
     if (res.status === 401 && getAuthToken()) {
       clearAuthToken();
       localStorage.removeItem('mp_user');
       window.dispatchEvent(new Event('mp:unauthorized'));
     }
-    throw new Error(text || 'Ocurrió un error. Intenta de nuevo.');
+    throw new Error(message || 'Ocurrió un error. Intenta de nuevo.');
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -86,6 +93,11 @@ export const api = {
     request<{ success: boolean; status: string }>('/api/orders/status', {
       method: 'POST',
       body: JSON.stringify({ id, status }),
+    }),
+  printOrder: (id: number) =>
+    request<{ success: boolean; printer: string }>('/api/orders/print', {
+      method: 'POST',
+      body: JSON.stringify({ id }),
     }),
   getSummary: (date?: string) =>
     request<DailySummary>(`/api/orders/summary${date ? `?date=${encodeURIComponent(date)}` : ''}`),

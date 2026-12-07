@@ -17,6 +17,7 @@ Sistema POS **local/offline** para **Margarita's Pizzas**. Backend en Go + SQLit
 - **Base de datos local:** SQLite (`margaritas.db`) con WAL, índices, migraciones y seed de productos.
 - **QR / red local:** endpoint `/api/network` para mostrar la URL de acceso desde celulares en la misma WiFi.
 - **Ejecutable único:** el frontend va embebido con `//go:embed`; al iniciar abre Edge/Chrome en modo app (sin pestañas ni barra de direcciones).
+- **Impresión térmica ESC/POS (80 mm):** el botón 🖨️ manda la tirilla directo a la impresora configurada en el PC, sin abrir el diálogo del navegador. Funciona igual desde PC, Android o iPhone: el teléfono solo envía la petición.
 
 ## Stack técnico
 
@@ -41,7 +42,8 @@ Sistema POS **local/offline** para **Margarita's Pizzas**. Backend en Go + SQLit
 ├── backend/
 │   ├── adapter/
 │   │   ├── db/              # Repositorio SQLite, esquema, migraciones y tests
-│   │   └── http/            # Servidor HTTP, sesiones, handlers API
+│   │   ├── http/            # Servidor HTTP, sesiones, handlers API
+│   │   └── printer/         # Tirilla ESC/POS y envío al spooler de Windows
 │   ├── domain/              # Modelos e interfaces
 │   └── usecase/             # Casos de uso
 ├── frontend/
@@ -117,6 +119,30 @@ No se requiere instalar Go, Node, ni dependencias. Solo Windows y un navegador b
 |---|---|
 | `MP_DB_PATH` | Ruta alternativa de la base SQLite |
 | `MP_NO_BROWSER=1` | No abre la ventana automáticamente (útil para servidores/pruebas) |
+| `MP_PRINTER` | Nombre exacto de la impresora térmica en Windows (por defecto `POS-80`) |
+
+## Impresión térmica (80 mm)
+
+El botón **🖨️ Imprimir** del ticket envía la tirilla en **ESC/POS** directo al spooler de Windows, sin abrir el diálogo del navegador. Funciona desde el PC y desde cualquier teléfono (Android o iPhone): el celular solo manda la petición al servidor y el PC imprime.
+
+El botón **Navegador** queda como respaldo para imprimir con el diálogo de Windows (PDF o impresora normal).
+
+### Configurar la impresora
+
+El nombre debe coincidir con el que muestra **Windows → Impresoras y escáneres**:
+
+1. Instala la impresora (USB o red) y confirma con la página de prueba de Windows.
+2. Crea un archivo `impresora.txt` junto a `MargaritasPOS.exe` con el nombre exacto:
+
+   ```text
+   POS-80
+   ```
+
+3. Reinicia el POS.
+
+También se puede definir con la variable de entorno `MP_PRINTER`. Si no hay configuración se usa `POS-80`.
+
+Si la impresora está apagada, sin papel o con otro nombre, el pedido se guarda igual y el error aparece en la ventana del ticket.
 
 ## Base de datos
 
@@ -169,6 +195,7 @@ Requieren token:
 - `POST /api/orders/ready/{id}`, `POST /api/orders/en_cocina/{id}`
 - `GET /api/orders/summary?date=YYYY-MM-DD`
 - `GET /api/orders/print?id=<id>`
+- `POST /api/orders/print` (imprime en la térmica del PC)
 - `POST /api/users` (admin)
 - `POST /api/products`, `PUT /api/productos/editar/{id}`, `POST /api/productos/desactivar/{id}` (admin)
 - `DELETE /api/orders?id=<id>` (admin)
@@ -208,7 +235,6 @@ Si Windows Firewall bloquea la conexión, permite el puerto `8080`.
 - Licenciamiento offline con archivo firmado y código de equipo.
 - Instalador de Windows con acceso directo e ícono.
 - Backup/restauración desde la app.
-- Impresión térmica ESC/POS conectada a la UI.
 - Facturación electrónica DIAN (si el cliente la requiere).
 
 ## Licencia

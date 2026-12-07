@@ -281,6 +281,22 @@
           },
           "404": { "$ref": "#/components/responses/NotFound" }
         }
+      },
+      "post": {
+        "tags": ["Reportes"],
+        "summary": "Imprime el ticket en la térmica configurada del PC",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "integer" } } } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Ticket enviado a la impresora",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" }, "printer": { "type": "string" } } } } }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "502": { "description": "No se pudo imprimir (impresora apagada o mal configurada)" }
+        }
       }
     },
     "/api/audit": {

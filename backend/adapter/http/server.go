@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	printerpkg "github.com/JoseMRG19/Magarita-s-Pizzas/backend/adapter/printer"
 	"github.com/JoseMRG19/Magarita-s-Pizzas/backend/domain"
 	"github.com/JoseMRG19/Magarita-s-Pizzas/backend/usecase"
 )
@@ -25,6 +26,7 @@ type sessionEntry struct {
 type Server struct {
 	useCase *usecase.OrderUseCase
 	mux     *http.ServeMux
+	printer *printerpkg.Printer
 
 	mu       sync.Mutex
 	sessions map[string]sessionEntry
@@ -35,6 +37,7 @@ func NewServer(uc *usecase.OrderUseCase) *Server {
 	return &Server{
 		useCase:  uc,
 		mux:      http.NewServeMux(),
+		printer:  printerpkg.New(),
 		sessions: make(map[string]sessionEntry),
 	}
 }
@@ -75,6 +78,7 @@ func (s *Server) RegisterRoutes() {
 	s.mux.HandleFunc("GET /api/orders/summary", s.auth(s.handleDailySummary))
 	s.mux.HandleFunc("GET /api/orders/export", s.admin(s.handleExportCSV))
 	s.mux.HandleFunc("GET /api/orders/print", s.auth(s.handlePrintTicket))
+	s.mux.HandleFunc("POST /api/orders/print", s.auth(s.handlePrintOrder))
 
 	// Auditoría y ventas (solo admin)
 	s.mux.HandleFunc("GET /api/audit", s.admin(s.handleAuditLogs))
