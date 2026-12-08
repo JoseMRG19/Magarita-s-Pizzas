@@ -683,22 +683,6 @@
     flex-direction: column;
     gap: 6px;
   }
-  .phone-confirm-top {
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 0 -12px;
-    padding: 10px 12px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--line);
-  }
-  .phone-confirm-total { display: flex; flex-direction: column; line-height: 1.05; min-width: 74px; }
-  .phone-confirm-total small { font-size: 9px; color: var(--muted); letter-spacing: .08em; }
-  .phone-confirm-total b { font-size: 18px; color: var(--price); font-family: Anton, Impact, sans-serif; }
-  .phone-confirm-top .btn-submit { flex: 1; width: auto; }
 
   /* MODALES (TICKET TÉRMICO / EXCEL / QR) */
   .modal-veil {

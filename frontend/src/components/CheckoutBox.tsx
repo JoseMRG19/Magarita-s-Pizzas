@@ -8,10 +8,9 @@ export function CheckoutBox(props: {
   onAddExtra: (name: string, amount: number) => boolean;
   onSubmit: () => void; submitLabel: string;
   submitting?: boolean;
-  hideSubmit?: boolean;
   editingOrderId?: number | null; onCancelEdit?: () => void;
 }) {
-  const { delivery, pay, client, phone, addr, total, disabled, deliveryFee, onDelivery, onPay, onClient, onPhone, onAddr, onDeliveryFee, onAddExtra, onSubmit, submitLabel, submitting, hideSubmit, editingOrderId, onCancelEdit } = props;
+  const { delivery, pay, client, phone, addr, total, disabled, deliveryFee, onDelivery, onPay, onClient, onPhone, onAddr, onDeliveryFee, onAddExtra, onSubmit, submitLabel, submitting, editingOrderId, onCancelEdit } = props;
   return (
     <div className="checkout-box">
       {editingOrderId ? (
@@ -66,11 +65,9 @@ export function CheckoutBox(props: {
         <span>TOTAL</span>
         <span className="big-num">{cop(total)}</span>
       </div>
-      {hideSubmit ? null : (
-        <button className="btn-submit" disabled={disabled || submitting} onClick={onSubmit}>
-          {submitting ? '⏳ Guardando...' : submitLabel}
-        </button>
-      )}
+      <button className="btn-submit" disabled={disabled || submitting} onClick={onSubmit}>
+        {submitting ? '⏳ Guardando...' : submitLabel}
+      </button>
     </div>
   );
 }
