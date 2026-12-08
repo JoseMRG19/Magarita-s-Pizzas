@@ -436,8 +436,9 @@ export default function App() {
         extras,
       };
     }));
-    setMobSheet(false);
+    // Al editar, abrir directamente el modal con el pedido cargado.
     setMobTab('menu');
+    setMobSheet(true);
   };
 
   const cancelEditOrder = () => {
