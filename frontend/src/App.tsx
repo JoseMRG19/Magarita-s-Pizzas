@@ -784,6 +784,19 @@ export default function App() {
                     <h2 style={{ margin: 0, fontFamily: 'Anton, sans-serif', fontWeight: 400 }}>Confirmar Pedido</h2>
                     <button className="btn-xs" onClick={() => setMobSheet(false)}>✕</button>
                   </div>
+                  <div className="phone-confirm-top">
+                    <div className="phone-confirm-total">
+                      <small>TOTAL</small>
+                      <b>{cop(grandTotal)}</b>
+                    </div>
+                    <button
+                      className="btn-submit"
+                      disabled={!cartCount || savingOrder || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
+                      onClick={() => submitOrder('📱 Celular')}
+                    >
+                      {savingOrder ? '⏳ Guardando...' : editingOrderId ? '✏️ Actualizar pedido' : '🚀 Enviar Pedido a Caja'}
+                    </button>
+                  </div>
                   <div style={{ maxHeight: 170, overflowY: 'auto' }}><CartLines cart={cart} onQty={updateQty} onExtra={(key) => setModal({ type: 'extra', cartKey: key })} onRemoveExtra={removeExtraFromItem} /></div>
                   <CheckoutBox
                     delivery={delivery} pay={pay} client={client} phone={phone} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
@@ -792,6 +805,7 @@ export default function App() {
                     onAddExtra={addExtra}
                     onSubmit={() => submitOrder('📱 Celular')} submitLabel={editingOrderId ? '✏️ Actualizar pedido' : '🚀 Enviar Pedido a Caja'}
                     submitting={savingOrder}
+                    hideSubmit
                     editingOrderId={editingOrderId} onCancelEdit={cancelEditOrder}
                   />
                 </div>
