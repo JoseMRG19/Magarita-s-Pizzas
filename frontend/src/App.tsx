@@ -458,6 +458,14 @@ export default function App() {
   const submitOrder = async (source: string) => {
     if (savingOrder) return;
     if (!cart.length) return;
+    if (!client.trim()) {
+      showToast('⚠️ Escribe el nombre del cliente.');
+      return;
+    }
+    if (delivery === 'Domicilio' && !addr.trim()) {
+      showToast('⚠️ Escribe la dirección o barrio del domicilio.');
+      return;
+    }
     if (delivery === 'Domicilio' && (!deliveryFee.trim() || !Number.isFinite(Number(deliveryFee)) || Number(deliveryFee) < 0)) {
       showToast('⚠️ Ingresa el valor del domicilio.');
       return;
@@ -471,7 +479,7 @@ export default function App() {
       source,
       delivery,
       delivery_fee: deliveryFeeNum,
-      client: client.trim() || 'Cliente Mostrador',
+      client: client.trim(),
       phone: phone.trim(),
       addr: addr.trim(),
       pay,

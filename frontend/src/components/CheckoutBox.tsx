@@ -26,11 +26,11 @@ export function CheckoutBox(props: {
           </button>
         ))}
       </div>
-      <input className="field" placeholder="Nombre cliente / # Mesa" value={client} onChange={(e) => onClient(e.target.value)} />
+      <input className="field" placeholder="Nombre cliente / # Mesa (obligatorio)" value={client} onChange={(e) => onClient(e.target.value)} />
       {delivery === 'Domicilio' && (
-        <input className="field" placeholder="Teléfono (para el domicilio)" value={phone} onChange={(e) => onPhone(e.target.value)} inputMode="tel" />
+        <input className="field" placeholder="Teléfono (opcional)" value={phone} onChange={(e) => onPhone(e.target.value)} inputMode="tel" />
       )}
-      <input className="field" placeholder={delivery === 'Mesa' ? 'Nota' : delivery === 'Recoger' ? 'Nota (opcional)' : 'Dirección o barrio'} value={addr} onChange={(e) => onAddr(e.target.value)} />
+      <input className="field" placeholder={delivery === 'Domicilio' ? 'Dirección o barrio (obligatorio)' : 'Nota (opcional)'} value={addr} onChange={(e) => onAddr(e.target.value)} />
       {delivery === 'Domicilio' && (
         <div>
           <input
