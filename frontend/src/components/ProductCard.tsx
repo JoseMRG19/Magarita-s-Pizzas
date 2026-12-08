@@ -2,10 +2,11 @@
 import type { BordePrices, Product } from '../types';
 import { cop } from '../utils/format';
 import { calcUnit, getBordePrice } from '../utils/pricing';
+import { isPizzaCat } from '../constants';
 
-export function ProductCard({ product: p, sizeIdx, borde, bordePrices, onSize, onBorde, onAdd }: {
+export function ProductCard({ product: p, sizeIdx, borde, bordePrices, onSize, onBorde, onAdd, onHalf }: {
   product: Product; sizeIdx: number; borde: boolean; bordePrices: BordePrices;
-  onSize: (i: number) => void; onBorde: () => void; onAdd: () => void;
+  onSize: (i: number) => void; onBorde: () => void; onAdd: () => void; onHalf?: () => void;
 }) {
   const [ok, setOk] = useState(false);
   const si = Math.min(sizeIdx, p.sizes.length - 1);
@@ -33,6 +34,11 @@ export function ProductCard({ product: p, sizeIdx, borde, bordePrices, onSize, o
       {!!p.borde && (
         <button className={`bord-btn ${b ? 'active' : ''}`} onClick={onBorde} disabled={inactive}>
           {b ? '✓ ' : ''}Borde de queso +{cop(bordePrice)}
+        </button>
+      )}
+      {isPizzaCat(p.cat) && onHalf && (
+        <button className="half-btn" onClick={onHalf} disabled={inactive}>
+          ½ Mitad y mitad
         </button>
       )}
       <div className="p-buy">

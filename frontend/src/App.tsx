@@ -23,6 +23,7 @@ import { HistoryModal } from './components/modals/HistoryModal';
 import { AuditModal } from './components/modals/AuditModal';
 import { QrModal } from './components/modals/QrModal';
 import { ExtraItemModal } from './components/modals/ExtraItemModal';
+import { HalfPizzaModal } from './components/modals/HalfPizzaModal';
 
 type Mode = 'pc' | 'mob';
 type QFilter = 'all' | 'pending' | 'ready' | 'delivered';
@@ -38,7 +39,8 @@ type ModalState =
   | { type: 'printer' }
   | { type: 'history' }
   | { type: 'audit' }
-  | { type: 'extra'; cartKey: string };
+  | { type: 'extra'; cartKey: string }
+  | { type: 'half'; product: Product };
 
 export default function App() {
   const [user, setUser] = useState<User | null>(() => {
@@ -278,8 +280,27 @@ export default function App() {
     });
   };
 
-  const addExtra = (name: string, amount: number): boolean => {
-    const clean = name.trim();
+  // Pizza mitad y mitad: se cobra el precio más alto de las dos mitades.
+  const addHalfPizza = (first: Product, second: Product, sizeName: string, withBorde: boolean) => {
+    const priceFirst = first.sizes.find((s) => s.name === sizeName)?.price ?? 0;
+    const priceSecond = second.sizes.find((s) => s.name === sizeName)?.price ?? 0;
+    const base = Math.max(priceFirst, priceSecond);
+    const sizeIndex = Math.max(0, first.sizes.findIndex((s) => s.name === sizeName));
+    const bordePrice = withBorde ? getBordePrice(sizeName, sizeIndex, bordePrices) : 0;
+    const unit = base + bordePrice;
+    const key = `mix-${first.id}-${second.id}-${sizeName}-${withBorde ? 1 : 0}`;
+    const name = `Mitad ${first.name} / ${second.name}`;
+
+    setCart((prev) => {
+      const ex = prev.find((c) => c.key === key);
+      if (ex) return prev.map((c) => (c.key === key ? { ...c, qty: c.qty + 1 } : c));
+      return [...prev, { key, productId: first.id, name, size: sizeName, borde: withBorde, unit, baseUnit: unit, extras: [], qty: 1 }];
+    });
+    showToast(`🍕 Mitad ${first.name} / ${second.name} agregada`);
+    setModal({ type: 'none' });
+  };
+
+  const addExtra = (name: string, amount: number): boolean => {    const clean = name.trim();
     const value = Math.round(Number(amount));
     if (!clean) {
       showToast('⚠️ Escribe el ingrediente adicional.');
@@ -687,6 +708,7 @@ export default function App() {
                     onSize={(i) => setSelSize((s) => ({ ...s, [p.id]: i }))}
                     onBorde={() => setSelBorde((s) => ({ ...s, [p.id]: !s[p.id] }))}
                     onAdd={() => addToCart(p)}
+                    onHalf={() => setModal({ type: 'half', product: p })}
                   />
                 ))}
               </div>
@@ -751,6 +773,7 @@ export default function App() {
                       onSize={(i) => setSelSize((s) => ({ ...s, [p.id]: i }))}
                       onBorde={() => setSelBorde((s) => ({ ...s, [p.id]: !s[p.id] }))}
                       onAdd={() => addToCart(p)}
+                      onHalf={() => setModal({ type: 'half', product: p })}
                     />
                   ))}
                 </div>
@@ -817,6 +840,15 @@ export default function App() {
             {modal.type === 'categories' && <CategoriesModal categories={categories} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
             {modal.type === 'bordes' && <BordesModal prices={bordePrices} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
             {modal.type === 'printer' && <PrinterModal onClose={() => setModal({ type: 'none' })} />}
+            {modal.type === 'half' && (
+              <HalfPizzaModal
+                product={modal.product}
+                pizzas={products.filter((p) => isPizzaCat(p.cat))}
+                bordePrices={bordePrices}
+                onAdd={(second, sizeName, withBorde) => addHalfPizza(modal.product, second, sizeName, withBorde)}
+                onClose={() => setModal({ type: 'none' })}
+              />
+            )}
             {modal.type === 'history' && <HistoryModal onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'audit' && <AuditModal onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'extra' && (() => {
