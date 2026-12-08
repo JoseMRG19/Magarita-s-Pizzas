@@ -807,7 +807,7 @@ export default function App() {
                     <h2 style={{ margin: 0, fontFamily: 'Anton, sans-serif', fontWeight: 400 }}>Confirmar Pedido</h2>
                     <button className="btn-xs" onClick={() => setMobSheet(false)}>✕</button>
                   </div>
-                  <div style={{ maxHeight: 170, overflowY: 'auto' }}><CartLines cart={cart} onQty={updateQty} onExtra={(key) => setModal({ type: 'extra', cartKey: key })} onRemoveExtra={removeExtraFromItem} /></div>
+                  <div className="phone-cart-list"><CartLines cart={cart} onQty={updateQty} onExtra={(key) => setModal({ type: 'extra', cartKey: key })} onRemoveExtra={removeExtraFromItem} /></div>
                   <CheckoutBox
                     delivery={delivery} pay={pay} client={client} phone={phone} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
                     deliveryFee={deliveryFee}

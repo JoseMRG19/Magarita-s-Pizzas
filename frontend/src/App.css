@@ -700,6 +700,16 @@
     flex-direction: column;
     gap: 6px;
   }
+  /* Los productos deben verse siempre; sin esto se aplastan a 0 en domicilio. */
+  .phone-cart-list {
+    flex: 0 0 auto;
+    min-height: 64px;
+    max-height: 200px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 4px;
+  }
 
   /* MODALES (TICKET TÉRMICO / EXCEL / QR) */
   .modal-veil {
