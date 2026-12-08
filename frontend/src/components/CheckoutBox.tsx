@@ -30,7 +30,7 @@ export function CheckoutBox(props: {
       {delivery === 'Domicilio' && (
         <input className="field" placeholder="Teléfono (opcional)" value={phone} onChange={(e) => onPhone(e.target.value)} inputMode="tel" />
       )}
-      <input className="field" placeholder={delivery === 'Domicilio' ? 'Dirección o barrio (obligatorio)' : 'Nota (opcional)'} value={addr} onChange={(e) => onAddr(e.target.value)} />
+      <input className="field" placeholder={delivery === 'Domicilio' ? 'Dirección o barrio (obligatorio)' : delivery === 'Mesa' ? '# Mesa o nota (obligatorio)' : 'Nota (opcional)'} value={addr} onChange={(e) => onAddr(e.target.value)} />
       {delivery === 'Domicilio' && (
         <div>
           <input

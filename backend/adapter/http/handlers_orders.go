@@ -77,6 +77,10 @@ func (s *Server) handleCreateOrder(w http.ResponseWriter, r *http.Request, user 
 		http.Error(w, "debes ingresar la dirección del domicilio", http.StatusBadRequest)
 		return
 	}
+	if order.Delivery == "Mesa" && order.Addr == "" {
+		http.Error(w, "debes ingresar el número de mesa o una nota", http.StatusBadRequest)
+		return
+	}
 	if order.Source == "" {
 		order.Source = "Caja"
 	}
@@ -148,9 +152,6 @@ func (s *Server) handleUpdateOrder(w http.ResponseWriter, r *http.Request, user 
 	}
 	order.Client = strings.TrimSpace(order.Client)
 	if order.Client == "" {
-		order.Client = existing.Client
-	}
-	if order.Client == "" {
 		http.Error(w, "debes ingresar el nombre del cliente", http.StatusBadRequest)
 		return
 	}
@@ -162,6 +163,10 @@ func (s *Server) handleUpdateOrder(w http.ResponseWriter, r *http.Request, user 
 	order.Addr = strings.TrimSpace(order.Addr)
 	if order.Delivery == "Domicilio" && order.Addr == "" {
 		http.Error(w, "debes ingresar la dirección del domicilio", http.StatusBadRequest)
+		return
+	}
+	if order.Delivery == "Mesa" && order.Addr == "" {
+		http.Error(w, "debes ingresar el número de mesa o una nota", http.StatusBadRequest)
 		return
 	}
 	if order.DeliveryFee < 0 {

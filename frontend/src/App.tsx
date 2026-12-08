@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { isMobile as isMobileDevice } from 'react-device-detect';
 import EmojiPicker, { Categories } from 'emoji-picker-react';
@@ -97,6 +97,7 @@ export default function App() {
   const [phone, setPhone] = useState('');
   const [addr, setAddr] = useState('');
   const [mobSheet, setMobSheet] = useState(false);
+  const sheetInnerRef = useRef<HTMLDivElement | null>(null);
   const [mobTab, setMobTab] = useState<'menu' | 'orders'>('menu');
   const [modal, setModal] = useState<ModalState>({ type: 'none' });
   const [showCreateUser, setShowCreateUser] = useState(false);
@@ -114,6 +115,12 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  // Al abrir o editar, la hoja vuelve al inicio para no tener que subir.
+  useEffect(() => {
+    if (!mobSheet) return;
+    if (sheetInnerRef.current) sheetInnerRef.current.scrollTop = 0;
+  }, [mobSheet, editingOrderId]);
 
   useEffect(() => {
     api.authStatus()
@@ -466,6 +473,10 @@ export default function App() {
       showToast('⚠️ Escribe la dirección o barrio del domicilio.');
       return;
     }
+    if (delivery === 'Mesa' && !addr.trim()) {
+      showToast('⚠️ Escribe el número de mesa o una nota.');
+      return;
+    }
     if (delivery === 'Domicilio' && (!deliveryFee.trim() || !Number.isFinite(Number(deliveryFee)) || Number(deliveryFee) < 0)) {
       showToast('⚠️ Ingresa el valor del domicilio.');
       return;
@@ -790,8 +801,8 @@ export default function App() {
                   ))}
                 </div>
               </div>
-              <div className={`phone-sheet ${mobSheet ? 'open' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) setMobSheet(false); }}>
-                <div className="phone-sheet-inner">
+              <div className={`phone-sheet ${mobSheet ? 'open' : ''} ${editingOrderId ? 'editing' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) setMobSheet(false); }}>
+                <div className="phone-sheet-inner" ref={sheetInnerRef}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <h2 style={{ margin: 0, fontFamily: 'Anton, sans-serif', fontWeight: 400 }}>Confirmar Pedido</h2>
                     <button className="btn-xs" onClick={() => setMobSheet(false)}>✕</button>
