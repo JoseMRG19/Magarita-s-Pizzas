@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/JoseMRG19/Magarita-s-Pizzas/backend/domain"
 )
@@ -58,37 +57,6 @@ func (p *Printer) PrintTest(printerName string) error {
 // Installed devuelve los nombres de las impresoras registradas en Windows.
 func Installed() []string {
 	return installedPrinters()
-}
-
-// WriteToFile guarda la tirilla en disco: sirve para probar sin impresora física.
-func WriteToFile(dir string, order domain.Order) (string, error) {
-	return writeTicketFile(dir, fmt.Sprintf("pedido-%04d", order.ID), TicketBytes(order), TicketText(order))
-}
-
-// WriteTestToFile guarda una tirilla de prueba en disco.
-func WriteTestToFile(dir, printerName string) (string, error) {
-	return writeTicketFile(dir, "prueba", TestTicket(printerName), TestTicketText(printerName))
-}
-
-func writeTicketFile(dir, prefix string, raw []byte, text string) (string, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-
-	base := fmt.Sprintf("%s_%s", prefix, time.Now().Format("20060102-150405.000"))
-	rawPath := filepath.Join(dir, base+".escpos")
-	if err := os.WriteFile(rawPath, raw, 0o644); err != nil {
-		return "", err
-	}
-	txtPath := filepath.Join(dir, base+".txt")
-	if err := os.WriteFile(txtPath, []byte(text), 0o644); err != nil {
-		return "", err
-	}
-
-	if abs, err := filepath.Abs(txtPath); err == nil {
-		return abs, nil
-	}
-	return txtPath, nil
 }
 
 func (p *Printer) pick(printerName string) string {

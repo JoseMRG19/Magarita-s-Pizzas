@@ -86,7 +86,7 @@ export const api = {
   setPrinterSettings: (name: string) =>
     request<PrinterSettings>('/api/settings/printer', { method: 'PUT', body: JSON.stringify({ name }) }),
   testPrinter: (name: string) =>
-    request<{ success: boolean; printer: string; file?: string }>('/api/settings/printer/test', {
+    request<{ success: boolean; printer: string }>('/api/settings/printer/test', {
       method: 'POST',
       body: JSON.stringify({ name }),
     }),
@@ -103,7 +103,7 @@ export const api = {
       body: JSON.stringify({ id, status }),
     }),
   printOrder: (id: number) =>
-    request<{ success: boolean; printer: string; file?: string }>('/api/orders/print', {
+    request<{ success: boolean; printer: string }>('/api/orders/print', {
       method: 'POST',
       body: JSON.stringify({ id }),
     }),
