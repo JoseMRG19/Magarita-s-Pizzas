@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
 	printerpkg "github.com/JoseMRG19/Magarita-s-Pizzas/backend/adapter/printer"
@@ -12,6 +14,25 @@ import (
 )
 
 const printerSettingKey = "printer_name"
+
+// simulatorPrinterName activa el modo de prueba: en vez de enviar bytes a una
+// impresora física, la tirilla se guarda en la carpeta "tickets" del PC.
+const simulatorPrinterName = "SIMULADOR"
+
+func isSimulator(name string) bool {
+	return strings.EqualFold(strings.TrimSpace(name), simulatorPrinterName)
+}
+
+// ticketDir devuelve dónde se guardan las tirillas del modo de prueba.
+func ticketDir() string {
+	if dir := strings.TrimSpace(os.Getenv("MP_TICKET_DIR")); dir != "" {
+		return dir
+	}
+	if exe, err := os.Executable(); err == nil {
+		return filepath.Join(filepath.Dir(exe), "tickets")
+	}
+	return "tickets"
+}
 
 type printOrderRequest struct {
 	ID int `json:"id"`
@@ -40,6 +61,25 @@ func (s *Server) handlePrintOrder(w http.ResponseWriter, r *http.Request, user d
 	}
 
 	name, _ := s.configuredPrinterName()
+	if isSimulator(name) {
+		path, err := printerpkg.WriteToFile(ticketDir(), order)
+		if err != nil {
+			s.audit(user.ID, "order.print_error", fmt.Sprintf("Pedido #%d: %v", order.ID, err))
+			writeJSON(w, http.StatusBadGateway, map[string]interface{}{
+				"success": false,
+				"printer": name,
+				"error":   "no se pudo guardar la tirilla de prueba: " + err.Error(),
+			})
+			return
+		}
+		s.audit(user.ID, "order.print_test", fmt.Sprintf("Pedido #%d guardado en %s", order.ID, path))
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"success": true,
+			"printer": name,
+			"file":    path,
+		})
+		return
+	}
 	if err := s.printer.Print(name, order); err != nil {
 		s.audit(user.ID, "order.print_error", fmt.Sprintf("Pedido #%d: %v", order.ID, err))
 		writeJSON(w, http.StatusBadGateway, map[string]interface{}{
@@ -123,6 +163,24 @@ func (s *Server) handleTestPrinter(w http.ResponseWriter, r *http.Request, _ dom
 	name := strings.TrimSpace(body.Name)
 	if name == "" {
 		name, _ = s.configuredPrinterName()
+	}
+
+	if isSimulator(name) {
+		path, err := printerpkg.WriteTestToFile(ticketDir(), name)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]interface{}{
+				"success": false,
+				"printer": name,
+				"error":   "no se pudo guardar la tirilla de prueba: " + err.Error(),
+			})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"success": true,
+			"printer": name,
+			"file":    path,
+		})
+		return
 	}
 
 	if err := s.printer.PrintTest(name); err != nil {

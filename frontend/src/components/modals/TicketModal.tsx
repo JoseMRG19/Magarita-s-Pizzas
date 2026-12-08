@@ -15,7 +15,12 @@ export function TicketModal({ order: o, showBrowser = true, onClose }: { order: 
     setMessage(null);
     try {
       const res = await api.printOrder(o.id);
-      setMessage({ kind: 'ok', text: `Tirilla enviada a ${res.printer}.` });
+      setMessage({
+        kind: 'ok',
+        text: res.file
+          ? `Tirilla guardada en: ${res.file}`
+          : `Tirilla enviada a ${res.printer}.`,
+      });
     } catch (e) {
       setMessage({
         kind: 'error',
