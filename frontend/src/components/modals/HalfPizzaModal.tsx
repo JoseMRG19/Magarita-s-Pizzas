@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react';
 import type { BordePrices, Product } from '../../types';
 import { cop } from '../../utils/format';
 import { getBordePrice } from '../../utils/pricing';
+import { isSuperSpecialCat } from '../../constants';
 
 export function HalfPizzaModal({ product: first, pizzas, bordePrices, onAdd, onClose }: {
   product: Product;
   pizzas: Product[];
   bordePrices: BordePrices;
-  onAdd: (second: Product, sizeName: string, borde: boolean) => void;
+  onAdd: (second: Product, sizeName: string, borde: boolean, bordeIncluded: boolean) => void;
   onClose: () => void;
 }) {
   const options = useMemo(
@@ -33,7 +34,10 @@ export function HalfPizzaModal({ product: first, pizzas, bordePrices, onAdd, onC
   const priceSecond = second?.sizes.find((s) => s.name === sizeName)?.price ?? 0;
   const base = Math.max(priceFirst, priceSecond);
 
-  const allowsBorde = !!first.borde || !!second?.borde;
+  // Las Súper Especiales ya incluyen borde de queso en su precio. Si alguna
+  // mitad es Súper Especial, el borde cubre toda la pizza y no se cobra aparte.
+  const includesBorde = isSuperSpecialCat(first.cat) || (!!second && isSuperSpecialCat(second.cat));
+  const allowsBorde = !includesBorde && (!!first.borde || !!second?.borde);
   const [borde, setBorde] = useState(false);
   const withBorde = allowsBorde && borde;
 
@@ -82,7 +86,11 @@ export function HalfPizzaModal({ product: first, pizzas, bordePrices, onAdd, onC
             </div>
           </div>
 
-          {allowsBorde ? (
+          {includesBorde ? (
+            <div className="borde-included">
+              ✓ Borde de queso incluido · alguna mitad es Súper Especial, no se cobra aparte.
+            </div>
+          ) : allowsBorde ? (
             <button
               type="button"
               className={`bord-btn ${withBorde ? 'active' : ''}`}
@@ -96,7 +104,11 @@ export function HalfPizzaModal({ product: first, pizzas, bordePrices, onAdd, onC
             {first.name}: {cop(priceFirst)} · {second?.name || '—'}: {cop(priceSecond)}
             <div style={{ fontSize: 13, color: 'var(--gold)', fontWeight: 700, marginTop: 2 }}>
               Se cobra la más cara: {cop(base)}
-              {bordePrice > 0 ? ` + borde ${cop(bordePrice)}` : ''}
+              {includesBorde
+                ? ' · incluye borde'
+                : bordePrice > 0
+                  ? ` + borde ${cop(bordePrice)}`
+                  : ''}
             </div>
           </div>
         </div>
@@ -107,7 +119,7 @@ export function HalfPizzaModal({ product: first, pizzas, bordePrices, onAdd, onC
         <button
           className="btn-xs ok"
           disabled={!canAdd}
-          onClick={() => { if (second) onAdd(second, sizeName, withBorde); }}
+          onClick={() => { if (second) onAdd(second, sizeName, withBorde, includesBorde); }}
         >
           Agregar — {cop(total)}
         </button>

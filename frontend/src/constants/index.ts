@@ -23,3 +23,5 @@ export const STATUS_ACTION: Record<string, string> = {
 
 export const PIZZA_CATS = ['Tradicionales', 'Especiales', 'Súper Especiales'] as const;
 export const isPizzaCat = (cat: string) => (PIZZA_CATS as readonly string[]).includes(cat);
+export const SUPER_SPECIAL_CAT = 'Súper Especiales';
+export const isSuperSpecialCat = (cat: string) => cat.trim() === SUPER_SPECIAL_CAT;

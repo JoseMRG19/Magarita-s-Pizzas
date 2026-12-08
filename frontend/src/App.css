@@ -426,6 +426,15 @@
     background: rgba(226,169,59,.18);
     font-weight: 700;
   }
+  .borde-included {
+    border: 1px solid rgba(31,168,85,.45);
+    background: rgba(31,168,85,.14);
+    color: #7ee2a0;
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-size: 12px;
+    font-weight: 700;
+  }
   .half-btn {
     border: 1px dashed var(--gold);
     background: transparent;
