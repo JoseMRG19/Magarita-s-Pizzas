@@ -4,12 +4,15 @@ import { api } from '../../api';
 
 type Message = { kind: 'ok' | 'error'; text: string };
 
+const SIMULATOR = 'SIMULADOR';
+
 export function PrinterModal({ onClose }: { onClose: () => void }) {
   const [settings, setSettings] = useState<PrinterSettings | null>(null);
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [simulating, setSimulating] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
 
   useEffect(() => {
@@ -38,20 +41,27 @@ export function PrinterModal({ onClose }: { onClose: () => void }) {
 
   const clean = name.trim();
   const installed = settings?.installed || [];
+  const simulator = clean.toUpperCase() === SIMULATOR;
   const notDetected =
     clean !== '' &&
+    !simulator &&
     installed.length > 0 &&
     !installed.some((p) => p.toLowerCase() === clean.toLowerCase());
 
-  const save = async () => {
-    if (!clean || saving) return;
+  const save = async (target = clean) => {
+    if (!target || saving) return;
     setSaving(true);
     setMessage(null);
     try {
-      const data = await api.setPrinterSettings(clean);
+      const data = await api.setPrinterSettings(target);
       setSettings(data);
       setName(data.name);
-      setMessage({ kind: 'ok', text: `Guardado. Los tickets se imprimirán en "${data.name}".` });
+      setMessage({
+        kind: 'ok',
+        text: target.toUpperCase() === SIMULATOR
+          ? 'Modo prueba activo: las tirillas se guardarán en archivos en este PC.'
+          : `Guardado. Los tickets se imprimirán en "${data.name}".`,
+      });
     } catch (e) {
       setMessage({ kind: 'error', text: e instanceof Error ? e.message : 'No se pudo guardar.' });
     } finally {
@@ -64,12 +74,41 @@ export function PrinterModal({ onClose }: { onClose: () => void }) {
     setTesting(true);
     setMessage(null);
     try {
-      await api.testPrinter(clean);
-      setMessage({ kind: 'ok', text: `Tirilla de prueba enviada a "${clean}".` });
+      const res = await api.testPrinter(clean);
+      setMessage({
+        kind: 'ok',
+        text: res.file
+          ? `Tirilla de prueba guardada en: ${res.file}`
+          : `Tirilla de prueba enviada a "${clean}".`,
+      });
     } catch (e) {
       setMessage({ kind: 'error', text: e instanceof Error ? e.message : 'No se pudo imprimir la prueba.' });
     } finally {
       setTesting(false);
+    }
+  };
+
+  // Sin impresora física: guarda la tirilla en un archivo y deja todo listo
+  // para probar el flujo desde el teléfono.
+  const simulate = async () => {
+    if (simulating) return;
+    setSimulating(true);
+    setMessage(null);
+    try {
+      const data = await api.setPrinterSettings(SIMULATOR);
+      setSettings(data);
+      setName(data.name);
+      const res = await api.testPrinter(SIMULATOR);
+      setMessage({
+        kind: 'ok',
+        text: res.file
+          ? `Modo prueba activo. Tirilla guardada en: ${res.file}`
+          : 'Modo prueba activo: las tirillas se guardarán en archivos en este PC.',
+      });
+    } catch (e) {
+      setMessage({ kind: 'error', text: e instanceof Error ? e.message : 'No se pudo activar el modo prueba.' });
+    } finally {
+      setSimulating(false);
     }
   };
 
@@ -113,6 +152,14 @@ export function PrinterModal({ onClose }: { onClose: () => void }) {
             </div>
           ) : null}
 
+          {simulator ? (
+            <div style={{ fontSize: 12, color: '#1d6b34', background: '#e8f6ec', padding: '8px 10px', borderRadius: 8 }}>
+              🧪 <b>Modo prueba activo.</b> No se necesita impresora física: cada tirilla se guarda
+              como archivo <code>.txt</code> y <code>.escpos</code> en la carpeta <b>tickets</b>
+              junto al programa. Sirve para probar desde el teléfono.
+            </div>
+          ) : null}
+
           {settings ? (
             <div style={{ fontSize: 11, color: 'var(--muted)' }}>
               Configuración actual: <b>{settings.name}</b> ({settings.source})
@@ -140,10 +187,13 @@ export function PrinterModal({ onClose }: { onClose: () => void }) {
 
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap', marginTop: 12 }}>
         <button className="btn-xs" onClick={onClose}>Cerrar</button>
+        <button className="btn-xs" onClick={simulate} disabled={simulating}>
+          {simulating ? 'Activando...' : '🧪 Modo prueba (sin impresora)'}
+        </button>
         <button className="btn-xs" onClick={test} disabled={!clean || testing || loading}>
           {testing ? 'Probando...' : '🧪 Probar impresión'}
         </button>
-        <button className="btn-xs ok" onClick={save} disabled={!clean || saving || loading}>
+        <button className="btn-xs ok" onClick={() => save()} disabled={!clean || saving || loading}>
           {saving ? 'Guardando...' : '💾 Guardar'}
         </button>
       </div>

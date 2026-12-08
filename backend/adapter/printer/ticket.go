@@ -110,6 +110,11 @@ func TicketBytes(o domain.Order) []byte {
 
 // TestTicket arma una tirilla corta para verificar la impresora.
 func TestTicket(printerName string) []byte {
+	return escposFromText(TestTicketText(printerName))
+}
+
+// TestTicketText es la versión en texto de la tirilla de prueba.
+func TestTicketText(printerName string) string {
 	name := strings.TrimSpace(printerName)
 	if name == "" {
 		name = "(sin nombre)"
@@ -135,7 +140,7 @@ func TestTicket(printerName string) []byte {
 	b.WriteString(padCenter("Gracias por su compra!", lineWidth))
 	b.WriteByte('\n')
 
-	return escposFromText(b.String())
+	return b.String()
 }
 
 func escposFromText(text string) []byte {
