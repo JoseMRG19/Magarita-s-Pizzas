@@ -833,7 +833,7 @@ export default function App() {
       {modal.type !== 'none' && (
         <div className="modal-veil open" onClick={(e) => { if (e.target === e.currentTarget) setModal({ type: 'none' }); }}>
           <div className="modal-box">
-            {modal.type === 'ticket' && <TicketModal order={modal.order} onClose={() => setModal({ type: 'none' })} />}
+            {modal.type === 'ticket' && <TicketModal order={modal.order} showBrowser={mode === 'pc'} onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'excel' && <ExcelModal summary={modal.summary} orders={orders || []} onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'qr' && <QrModal onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'products' && <ProductsModal products={products} categories={categories} mode={productModalMode} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}

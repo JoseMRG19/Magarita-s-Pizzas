@@ -4,7 +4,7 @@ import { api } from '../../api';
 import { cop } from '../../utils/format';
 import { displayItemSize } from '../../utils/extras';
 
-export function TicketModal({ order: o, onClose }: { order: Order; onClose: () => void }) {
+export function TicketModal({ order: o, showBrowser = true, onClose }: { order: Order; showBrowser?: boolean; onClose: () => void }) {
   const [printing, setPrinting] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
@@ -120,7 +120,7 @@ export function TicketModal({ order: o, onClose }: { order: Order; onClose: () =
         <button className="btn-xs ok" onClick={handlePrint} disabled={printing}>
           {printing ? 'Imprimiendo...' : '🖨️ Imprimir'}
         </button>
-        <button className="btn-xs" onClick={handleBrowserPrint}>Navegador</button>
+        {showBrowser ? <button className="btn-xs" onClick={handleBrowserPrint}>Navegador</button> : null}
         <button className="btn-xs" onClick={onClose}>Cerrar</button>
       </div>
     </>
