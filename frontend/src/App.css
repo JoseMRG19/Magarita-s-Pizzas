@@ -126,6 +126,42 @@
   }
   .btn-top:hover { border-color: var(--gold); }
   .btn-top.excel { background: var(--green-dark); border-color: var(--green); color: #fff; }
+  /* Colores para diferenciar Caja (admin) de Mesero. */
+  .btn-top.role-badge.role-admin {
+    background: rgba(226,169,59,.18);
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+  .btn-top.role-badge.role-mesero {
+    background: rgba(43,125,233,.18);
+    border-color: var(--blue);
+    color: #7FB2FF;
+  }
+  :root[data-theme="light"] .btn-top.role-badge.role-admin { color: #8A5A00; }
+  :root[data-theme="light"] .btn-top.role-badge.role-mesero { color: #1D64C2; }
+  .order-user {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: fit-content;
+    padding: 2px 8px;
+    border: 1px solid transparent;
+    border-radius: 99px;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .order-user.role-admin {
+    color: var(--gold);
+    border-color: rgba(226,169,59,.5);
+    background: rgba(226,169,59,.14);
+  }
+  .order-user.role-mesero {
+    color: #7FB2FF;
+    border-color: rgba(43,125,233,.5);
+    background: rgba(43,125,233,.14);
+  }
+  :root[data-theme="light"] .order-user.role-admin { color: #8A5A00; }
+  :root[data-theme="light"] .order-user.role-mesero { color: #1D64C2; }
   .dot-live {
     width: 8px; height: 8px; border-radius: 50%;
     background: var(--green);

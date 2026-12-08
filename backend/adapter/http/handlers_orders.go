@@ -103,6 +103,8 @@ func (s *Server) handleCreateOrder(w http.ResponseWriter, r *http.Request, user 
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	created.UserName = user.Username
+	created.UserRole = user.Role
 	s.audit(user.ID, "order.create", fmt.Sprintf("Pedido #%d creado por %s", created.ID, created.Client))
 	writeJSON(w, http.StatusCreated, created)
 }
@@ -193,6 +195,8 @@ func (s *Server) handleUpdateOrder(w http.ResponseWriter, r *http.Request, user 
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	updated.UserName = existing.UserName
+	updated.UserRole = existing.UserRole
 	s.audit(user.ID, "order.update", fmt.Sprintf("Pedido #%d actualizado", updated.ID))
 	writeJSON(w, http.StatusOK, updated)
 }

@@ -39,6 +39,7 @@ type Order struct {
 	ID          int         `json:"id"`
 	UserID      int         `json:"user_id"`
 	UserName    string      `json:"user_name,omitempty"`
+	UserRole    string      `json:"user_role,omitempty"`
 	Time        string      `json:"time"`
 	Source      string      `json:"source"`
 	Delivery    string      `json:"delivery"`

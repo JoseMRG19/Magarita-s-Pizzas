@@ -395,7 +395,7 @@ func scanOrder(scanner interface {
 }) (domain.Order, error) {
 	var o domain.Order
 	err := scanner.Scan(
-		&o.ID, &o.UserID, &o.UserName, &o.Time, &o.Source, &o.Delivery, &o.DeliveryFee,
+		&o.ID, &o.UserID, &o.UserName, &o.UserRole, &o.Time, &o.Source, &o.Delivery, &o.DeliveryFee,
 		&o.Client, &o.Phone, &o.Addr, &o.Pay, &o.Status, &o.Total, &o.CreatedAt,
 	)
 	return o, err
@@ -403,7 +403,7 @@ func scanOrder(scanner interface {
 
 func (r *SQLiteRepository) GetOrders() ([]domain.Order, error) {
 	rows, err := r.db.Query(`
-		SELECT o.id, COALESCE(o.user_id,0), COALESCE(u.username,''), COALESCE(o.time,''),
+		SELECT o.id, COALESCE(o.user_id,0), COALESCE(u.username,''), COALESCE(u.role,''), COALESCE(o.time,''),
 		       COALESCE(o.source,''), COALESCE(o.delivery,''), COALESCE(o.delivery_fee,0),
 		       COALESCE(o.client,''), COALESCE(o.phone,''), COALESCE(o.addr,''), COALESCE(o.pay,''),
 		       COALESCE(o.status,'pending'), COALESCE(o.total,0), COALESCE(o.created_at,'')
@@ -445,7 +445,7 @@ func (r *SQLiteRepository) GetOrders() ([]domain.Order, error) {
 
 func (r *SQLiteRepository) GetOrdersByOperationalDay(date string) ([]domain.Order, error) {
 	rows, err := r.db.Query(`
-		SELECT o.id, COALESCE(o.user_id,0), COALESCE(u.username,''), COALESCE(o.time,''),
+		SELECT o.id, COALESCE(o.user_id,0), COALESCE(u.username,''), COALESCE(u.role,''), COALESCE(o.time,''),
 		       COALESCE(o.source,''), COALESCE(o.delivery,''), COALESCE(o.delivery_fee,0),
 		       COALESCE(o.client,''), COALESCE(o.phone,''), COALESCE(o.addr,''), COALESCE(o.pay,''),
 		       COALESCE(o.status,'pending'), COALESCE(o.total,0), COALESCE(o.created_at,'')
@@ -511,7 +511,7 @@ func (r *SQLiteRepository) getAllItems() (map[int][]domain.OrderItem, error) {
 
 func (r *SQLiteRepository) GetOrderByID(id int) (domain.Order, error) {
 	row := r.db.QueryRow(`
-		SELECT o.id, COALESCE(o.user_id,0), COALESCE(u.username,''), COALESCE(o.time,''),
+		SELECT o.id, COALESCE(o.user_id,0), COALESCE(u.username,''), COALESCE(u.role,''), COALESCE(o.time,''),
 		       COALESCE(o.source,''), COALESCE(o.delivery,''), COALESCE(o.delivery_fee,0),
 		       COALESCE(o.client,''), COALESCE(o.phone,''), COALESCE(o.addr,''), COALESCE(o.pay,''),
 		       COALESCE(o.status,'pending'), COALESCE(o.total,0), COALESCE(o.created_at,'')

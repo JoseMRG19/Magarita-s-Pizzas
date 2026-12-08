@@ -30,6 +30,7 @@ export interface Order {
   id: number;
   user_id: number;
   user_name?: string;
+  user_role?: string;
   time: string;
   source: string;
   delivery: string;

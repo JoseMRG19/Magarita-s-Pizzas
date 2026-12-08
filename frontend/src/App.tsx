@@ -667,7 +667,9 @@ export default function App() {
         </div>
 
         <div className="top-actions">
-          <span className="btn-top">👤 {user?.username} ({user?.role === 'waiter' ? 'mesero' : user?.role})</span>
+          <span className={`btn-top role-badge ${user?.role === 'admin' ? 'role-admin' : 'role-mesero'}`}>
+            👤 {user?.username} ({user?.role === 'admin' ? 'ADMIN' : 'MESERO'})
+          </span>
           {user?.role === 'admin' && <button className="btn-top" onClick={() => { setNewUserMsg(''); setShowCreateUser(true); }}>➕ Usuario</button>}
           {user?.role === 'admin' && <button className="btn-top" onClick={() => { setProductModalMode('create'); setModal({ type: 'products' }); }}>➕ Crear Producto</button>}
           {user?.role === 'admin' && <button className="btn-top" onClick={() => { setProductModalMode('edit'); setModal({ type: 'products' }); }}>✏️ Editar Productos</button>}

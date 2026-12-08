@@ -4,6 +4,8 @@ import { displayItemSize } from '../utils/extras';
 import { STATUS_ACTION, STATUS_LABELS } from '../constants';
 
 export function OrderCard({ order: o, onTicket, onToggle, onEdit, onDelete, showUser }: { order: Order; onTicket: () => void; onToggle: () => void; onEdit: () => void; onDelete?: () => void; showUser?: boolean }) {
+  // Los pedidos creados por un admin se muestran como "Caja".
+  const isCashier = o.user_role === 'admin' || (!o.user_role && /Caja|PC/i.test(o.source));
   return (
     <div className={`order-card status-${o.status}`}>
       <div className="order-top">
@@ -14,7 +16,11 @@ export function OrderCard({ order: o, onTicket, onToggle, onEdit, onDelete, show
       <div className="order-meta">{o.delivery} · {o.client} {o.addr ? `(${o.addr})` : ''}</div>
       {o.phone ? <div className="order-meta">📞 {o.phone}</div> : null}
       {o.delivery === 'Domicilio' && o.delivery_fee ? <div className="order-meta">🛵 Domicilio: {cop(o.delivery_fee)}</div> : null}
-      {showUser && o.user_name ? <div className="order-meta">👤 Mesero: {o.user_name}</div> : null}
+      {showUser && o.user_name ? (
+        <div className={`order-user ${isCashier ? 'role-admin' : 'role-mesero'}`}>
+          👤 {isCashier ? 'Caja' : 'Mesero'}: {o.user_name}
+        </div>
+      ) : null}
       <div className="order-items">
         {(o.items || []).map((i, idx) => (
           <div key={idx}><span>{i.qty}x {i.name} ({displayItemSize(i.size)}){i.borde ? ' +Borde' : ''}</span><span>{cop(i.total)}</span></div>
