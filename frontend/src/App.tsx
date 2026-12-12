@@ -3,7 +3,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { isMobile as isMobileDevice } from 'react-device-detect';
 import EmojiPicker, { Categories } from 'emoji-picker-react';
 import { api, clearAuthToken, setAuthToken } from './api';
-import type { AuditLog, BordePrices, CartItem, Category, DailySummary, Order, Product, User } from './types';
+import type { AuditLog, BordePrices, CartItem, CashDay, Category, DailySummary, Order, Product, User } from './types';
 import { DEFAULT_BORDE, DEFAULT_CATS, STATUS_ACTION, STATUS_LABELS, STATUS_NEXT, isPizzaCat } from './constants';
 import { cop } from './utils/format';
 import { localDateKey } from './utils/date';
@@ -15,7 +15,7 @@ import { CartLines } from './components/CartLines';
 import { CheckoutBox } from './components/CheckoutBox';
 import { OrderCard } from './components/OrderCard';
 import { TicketModal } from './components/modals/TicketModal';
-import { ExcelModal } from './components/modals/ExcelModal';
+import { CashModal } from './components/modals/CashModal';
 import { BordesModal } from './components/modals/BordesModal';
 import { CategoriesModal } from './components/modals/CategoriesModal';
 import { PrinterModal } from './components/modals/PrinterModal';
@@ -31,7 +31,7 @@ type QFilter = 'all' | 'pending' | 'ready' | 'delivered';
 type ModalState =
   | { type: 'none' }
   | { type: 'ticket'; order: Order }
-  | { type: 'excel'; summary: DailySummary }
+  | { type: 'cash'; tab: 'open' | 'movements' | 'summary' }
   | { type: 'qr' }
   | { type: 'products' }
   | { type: 'categories' }
@@ -81,6 +81,8 @@ export default function App() {
   const [bordePrices, setBordePrices] = useState<BordePrices>(DEFAULT_BORDE);
   const [orders, setOrders] = useState<Order[]>([]);
   const [summary, setSummary] = useState<DailySummary | null>(null);
+  const [cashDay, setCashDay] = useState<CashDay | null>(null);
+  const cashPromptedDay = useRef('');
   const [cat, setCat] = useState('Todo');
   const [qFilter, setQFilter] = useState<QFilter>('all');
   const [orderSearch, setOrderSearch] = useState('');
@@ -134,6 +136,8 @@ export default function App() {
       setOrders([]);
       setProducts([]);
       setSummary(null);
+      setCashDay(null);
+      cashPromptedDay.current = '';
       setLoginError('La sesión expiró. Inicia sesión nuevamente.');
     };
     window.addEventListener('mp:unauthorized', onUnauthorized);
@@ -173,9 +177,41 @@ export default function App() {
       if (document.hidden) return;
       api.getOrders().then((o) => { if (Array.isArray(o)) setOrders(o); }).catch(() => {});
       api.getSummary().then((s) => { if (s) setSummary(s); }).catch(() => {});
+      if (user.role === 'admin') {
+        api.getCashDay().then((c) => { if (c) setCashDay(c); }).catch(() => {});
+      }
     }, 10000);
     return () => clearInterval(t);
   }, [user]);
+
+  useEffect(() => {
+    if (!user || user.role !== 'admin') {
+      setCashDay(null);
+      return;
+    }
+    let alive = true;
+    api.getCashDay()
+      .then((c) => {
+        if (!alive) return;
+        setCashDay(c);
+        if (!c.session && cashPromptedDay.current !== c.date) {
+          cashPromptedDay.current = c.date;
+          setModal({ type: 'cash', tab: 'open' });
+        }
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [user]);
+
+  const refreshCash = async () => {
+    if (!user || user.role !== 'admin') return;
+    try {
+      const c = await api.getCashDay();
+      setCashDay(c);
+    } catch {
+      // El refresco de caja no debe romper la pantalla.
+    }
+  };
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -183,6 +219,7 @@ export default function App() {
     setLoginLoading(true);
     try {
       const u = await api.login(loginUser.trim(), loginPass);
+      cashPromptedDay.current = '';
       setUser(u);
       setAuthToken(u.token);
       localStorage.setItem('mp_user', JSON.stringify(u));
@@ -200,6 +237,7 @@ export default function App() {
     setSetupLoading(true);
     try {
       const u = await api.setupAdmin(setupUser.trim(), setupPass);
+      cashPromptedDay.current = '';
       setUser(u);
       setHasUsers(true);
       setAuthToken(u.token);
@@ -214,6 +252,7 @@ export default function App() {
 
   const handleLogout = () => {
     void api.logout().catch(() => {});
+    cashPromptedDay.current = '';
     setUser(null);
     clearAuthToken();
     localStorage.removeItem('mp_user');
@@ -221,6 +260,7 @@ export default function App() {
     setOrders([]);
     setProducts([]);
     setSummary(null);
+    setCashDay(null);
   };
 
   const handleCreateUser = async (e: FormEvent) => {
@@ -566,13 +606,13 @@ export default function App() {
     });
   };
 
-  const openExcel = async () => {
+  const openCashSummary = async () => {
     try {
-      const s = await api.getSummary();
-      setSummary(s);
-      setModal({ type: 'excel', summary: s });
+      const c = await api.getCashDay();
+      setCashDay(c);
+      setModal({ type: 'cash', tab: c.session ? 'summary' : 'open' });
     } catch {
-      if (summary) setModal({ type: 'excel', summary });
+      setModal({ type: 'cash', tab: cashDay?.session ? 'summary' : 'open' });
     }
   };
 
@@ -678,14 +718,22 @@ export default function App() {
           {user?.role === 'admin' && mode === 'pc' && <button className="btn-top" onClick={() => setModal({ type: 'printer' })}>🖨️ Impresora</button>}
           <button className="btn-top" onClick={() => setModal({ type: 'history' })}>🗂️ Historial</button>
           {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'audit' })}>📜 Auditoría</button>}
+          {user?.role === 'admin' && <button className="btn-top" onClick={() => setModal({ type: 'cash', tab: cashDay?.session ? 'movements' : 'open' })}>💰 Caja</button>}
           <button className="btn-top" onClick={() => setModal({ type: 'qr' })}><span className="dot-live"></span> QR Móvil</button>
-          {user?.role === 'admin' && <button className="btn-top excel" onClick={openExcel}>📊 Cierre Caja</button>}
+          {user?.role === 'admin' && <button className="btn-top excel" onClick={openCashSummary}>📊 Cierre Caja</button>}
           <button className="btn-top" onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}>🌓</button>
           <button className="btn-top" onClick={handleLogout}>Salir</button>
         </div>
       </header>
 
       {error && <div style={{ background: '#7a1b1b', color: '#fff', padding: '7px 14px', fontSize: 12 }}>Error: {error}</div>}
+
+      {user?.role === 'admin' && cashDay && !cashDay.session && (
+        <div className="cash-warning">
+          <span>⚠️ La caja de hoy no tiene base registrada.</span>
+          <button className="btn-xs" onClick={() => setModal({ type: 'cash', tab: 'open' })}>Abrir caja</button>
+        </div>
+      )}
 
       <main className="desktop-layout" style={{ display: mode === 'pc' ? 'grid' : 'none' }}>
         <section className="panel">
@@ -850,16 +898,32 @@ export default function App() {
             <span>💵 Efectivo: <b>{cop(summary?.by_payment?.['Efectivo'] ?? daily.sums.Efectivo)}</b></span>
             <span>📲 Transf: <b>{cop(summary?.by_payment?.['Transferencia'] ?? daily.sums.Transferencia)}</b></span>
             <span>💳 Tarjeta: <b>{cop(summary?.by_payment?.['Tarjeta'] ?? daily.sums.Tarjeta)}</b></span>
+            <span>💰 Saldo caja: <b>{cashDay?.session ? cop(cashDay.balance_total) : '—'}</b></span>
           </div>
           <div style={{ color: 'var(--muted)', fontSize: 12 }}>Base de datos: <b>SQLite (margaritas.db)</b> · 100% Offline</div>
         </footer>
       )}
 
       {modal.type !== 'none' && (
-        <div className="modal-veil open" onClick={(e) => { if (e.target === e.currentTarget) setModal({ type: 'none' }); }}>
+        <div
+          className="modal-veil open"
+          onClick={(e) => {
+            if (e.target !== e.currentTarget) return;
+            if (modal.type === 'cash' && modal.tab === 'open' && !cashDay?.session) return;
+            setModal({ type: 'none' });
+          }}
+        >
           <div className="modal-box">
             {modal.type === 'ticket' && <TicketModal order={modal.order} showBrowser={mode === 'pc'} onClose={() => setModal({ type: 'none' })} />}
-            {modal.type === 'excel' && <ExcelModal summary={modal.summary} orders={orders || []} onClose={() => setModal({ type: 'none' })} />}
+            {modal.type === 'cash' && (
+              <CashModal
+                cash={cashDay}
+                initialTab={modal.tab}
+                onRefresh={refreshCash}
+                onSkip={() => setModal({ type: 'none' })}
+                onClose={() => setModal({ type: 'none' })}
+              />
+            )}
             {modal.type === 'qr' && <QrModal onClose={() => setModal({ type: 'none' })} />}
             {modal.type === 'products' && <ProductsModal products={products} categories={categories} mode={productModalMode} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}
             {modal.type === 'categories' && <CategoriesModal categories={categories} onClose={() => setModal({ type: 'none' })} onSaved={loadAll} />}

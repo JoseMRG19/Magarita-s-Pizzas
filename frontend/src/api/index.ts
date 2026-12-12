@@ -1,4 +1,4 @@
-﻿import type { AuditLog, BordePrices, Category, DailySummary, Order, OrderItem, PrinterSettings, Product, User } from '../types';
+﻿import type { AuditLog, BordePrices, CashDay, CashMovement, CashSession, Category, DailySummary, Order, OrderItem, PrinterSettings, Product, User } from '../types';
 
 const TOKEN_KEY = 'mp_token';
 
@@ -124,6 +124,29 @@ export const api = {
   }) => request<User>('/api/users', { method: 'POST', body: JSON.stringify(payload) }),
   getNetwork: () => request<{ ip: string; url: string }>('/api/network'),
   getAudit: () => request<AuditLog[]>('/api/audit'),
+  getCashDay: (date?: string) =>
+    request<CashDay>(`/api/cash${date ? `?date=${encodeURIComponent(date)}` : ''}`),
+  saveCashOpening: (
+    payload: { opening_cash: number; opening_online: number; note?: string },
+    update = false,
+  ) =>
+    request<CashSession>('/api/cash/open', {
+      method: update ? 'PUT' : 'POST',
+      body: JSON.stringify(payload),
+    }),
+  createCashMovement: (payload: {
+    kind: string;
+    description?: string;
+    worker_name?: string;
+    amount: number;
+    method?: 'cash' | 'online';
+  }) =>
+    request<CashMovement>('/api/cash/movements', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteCashMovement: (id: number) =>
+    request<{ success: boolean }>(`/api/cash/movements/${id}`, { method: 'DELETE' }),
   createProduct: (product: Product) =>
     request<Product>('/api/products', {
       method: 'POST',
@@ -151,7 +174,7 @@ export const api = {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `cierre_${day}.csv`;
+    link.download = `cierre_${day}.xlsx`;
     document.body.appendChild(link);
     link.click();
     link.remove();

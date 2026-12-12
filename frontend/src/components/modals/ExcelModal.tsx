@@ -69,7 +69,7 @@ export function ExcelModal({ summary, orders, onClose }: { summary: DailySummary
       {exportError && <div className="login-error">{exportError}</div>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         <button className="btn-xs ok" onClick={handleExport} disabled={exporting}>
-          {exporting ? 'Exportando...' : '⬇️ Exportar CSV'}
+          {exporting ? 'Generando...' : '⬇️ Descargar Excel'}
         </button>
         <button className="btn-xs" onClick={onClose}>Cerrar</button>
       </div>

@@ -116,6 +116,32 @@ func (uc *OrderUseCase) GetAuditLogs(limit int, date string) ([]domain.AuditLog,
 	return uc.repo.GetAuditLogs(limit, date)
 }
 
+// --- CAJA / BALANCE ---
+
+func (uc *OrderUseCase) GetCashSession(date string) (domain.CashSession, error) {
+	return uc.repo.GetCashSession(date)
+}
+
+func (uc *OrderUseCase) SaveCashSession(session domain.CashSession) (domain.CashSession, error) {
+	return uc.repo.SaveCashSession(session)
+}
+
+func (uc *OrderUseCase) GetCashMovements(date string) ([]domain.CashMovement, error) {
+	return uc.repo.GetCashMovements(date)
+}
+
+func (uc *OrderUseCase) CreateCashMovement(movement domain.CashMovement) (domain.CashMovement, error) {
+	return uc.repo.CreateCashMovement(movement)
+}
+
+func (uc *OrderUseCase) DeleteCashMovement(id int) error {
+	return uc.repo.DeleteCashMovement(id)
+}
+
+func (uc *OrderUseCase) GetCashDay(date string) (domain.CashDay, error) {
+	return uc.repo.GetCashDay(date)
+}
+
 // --- CONFIGURACIÓN ---
 
 func (uc *OrderUseCase) GetSetting(key string) (string, error) {

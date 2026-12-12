@@ -8,6 +8,20 @@ import (
 	"github.com/JoseMRG19/Magarita-s-Pizzas/backend/domain"
 )
 
+func roleLabel(role string) string {
+	switch role {
+	case "admin":
+		return "administrador"
+	case "mesero":
+		return "mesero"
+	default:
+		if role == "" {
+			return "usuario"
+		}
+		return role
+	}
+}
+
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Username string `json:"username"`
@@ -27,7 +41,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user.Token = token
-	s.audit(user.ID, "auth.login", "Inicio de sesión")
+	s.audit(user.ID, "auth.login", fmt.Sprintf("El usuario %s (%s) ingresó al sistema", user.Username, roleLabel(user.Role)))
 	writeJSON(w, http.StatusOK, user)
 }
 
@@ -78,7 +92,7 @@ func (s *Server) handleAuthSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user.Token = token
-	s.audit(user.ID, "auth.setup", "Administrador inicial creado")
+	s.audit(user.ID, "auth.setup", fmt.Sprintf("Se creó el administrador inicial: %s", user.Username))
 	writeJSON(w, http.StatusCreated, user)
 }
 
@@ -121,7 +135,7 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request, admin domai
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	s.audit(admin.ID, "user.create", fmt.Sprintf("Usuario %s (%s) creado", user.Username, user.Role))
+	s.audit(admin.ID, "user.create", fmt.Sprintf("Se creó el usuario %s con rol %s", user.Username, roleLabel(user.Role)))
 	writeJSON(w, http.StatusCreated, user)
 }
 

@@ -997,8 +997,22 @@
   .top-actions { width: 100%; justify-content: flex-start; }
 }
 
-/* <= 768px (móvil / mesera) */
-@media (max-width: 768px) {
+/* Aviso de caja sin apertura */
+.cash-warning {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: rgba(226,169,59,.15);
+  border-bottom: 1px solid rgba(226,169,59,.45);
+  color: var(--gold);
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* <= 768px (móvil / mesera) */@media (max-width: 768px) {
   .topbar { padding: 8px 10px; gap: 6px; }
   .brand-mini .logo-txt { font-size: 18px; }
   .btn-top { font-size: 11.5px; padding: 6px 8px; }

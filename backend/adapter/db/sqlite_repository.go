@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"time"
 
@@ -104,6 +105,27 @@ func (r *SQLiteRepository) initTables() error {
 		key TEXT PRIMARY KEY,
 		value TEXT NOT NULL
 	);
+	CREATE TABLE IF NOT EXISTS cash_sessions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		operational_date TEXT UNIQUE NOT NULL,
+		opening_cash REAL NOT NULL DEFAULT 0,
+		opening_online REAL NOT NULL DEFAULT 0,
+		note TEXT DEFAULT '',
+		opened_by INTEGER DEFAULT 0,
+		opened_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE TABLE IF NOT EXISTS cash_movements (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		operational_date TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		description TEXT DEFAULT '',
+		worker_name TEXT DEFAULT '',
+		amount REAL NOT NULL,
+		method TEXT DEFAULT '',
+		created_by INTEGER DEFAULT 0,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
 	CREATE TABLE IF NOT EXISTS ventas (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		user_id INTEGER,
@@ -125,6 +147,7 @@ func (r *SQLiteRepository) initTables() error {
 	CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders(created_at);
 	CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 	CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
+	CREATE INDEX IF NOT EXISTS idx_cash_movements_date ON cash_movements(operational_date);
 	`
 	if _, err := r.db.Exec(query); err != nil {
 		return err
@@ -866,6 +889,211 @@ func (r *SQLiteRepository) GetSetting(key string) (string, error) {
 func (r *SQLiteRepository) SetSetting(key, value string) error {
 	_, err := r.db.Exec(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
 	return err
+}
+
+// --- CAJA / BALANCE DEL DÍA ---
+
+func (r *SQLiteRepository) GetCashSession(date string) (domain.CashSession, error) {
+	var session domain.CashSession
+	err := r.db.QueryRow(`
+		SELECT cs.id, cs.operational_date, COALESCE(cs.opening_cash,0), COALESCE(cs.opening_online,0),
+		       COALESCE(cs.note,''), COALESCE(cs.opened_by,0), COALESCE(u.username,''),
+		       COALESCE(cs.opened_at,''), COALESCE(cs.updated_at,'')
+		FROM cash_sessions cs
+		LEFT JOIN users u ON u.id = cs.opened_by
+		WHERE cs.operational_date = ?`, date).
+		Scan(&session.ID, &session.OperationalDate, &session.OpeningCash, &session.OpeningOnline,
+			&session.Note, &session.OpenedBy, &session.OpenedByName, &session.OpenedAt, &session.UpdatedAt)
+	return session, err
+}
+
+func (r *SQLiteRepository) SaveCashSession(session domain.CashSession) (domain.CashSession, error) {
+	_, err := r.db.Exec(`
+		INSERT INTO cash_sessions (operational_date, opening_cash, opening_online, note, opened_by)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(operational_date) DO UPDATE SET
+			opening_cash = excluded.opening_cash,
+			opening_online = excluded.opening_online,
+			note = excluded.note,
+			updated_at = CURRENT_TIMESTAMP`,
+		session.OperationalDate, session.OpeningCash, session.OpeningOnline, session.Note, session.OpenedBy)
+	if err != nil {
+		return domain.CashSession{}, err
+	}
+	return r.GetCashSession(session.OperationalDate)
+}
+
+func (r *SQLiteRepository) GetCashMovements(date string) ([]domain.CashMovement, error) {
+	rows, err := r.db.Query(`
+		SELECT m.id, m.operational_date, m.kind, COALESCE(m.description,''), COALESCE(m.worker_name,''),
+		       COALESCE(m.amount,0), COALESCE(m.method,''), COALESCE(m.created_by,0),
+		       COALESCE(u.username,''), COALESCE(m.created_at,'')
+		FROM cash_movements m
+		LEFT JOIN users u ON u.id = m.created_by
+		WHERE m.operational_date = ?
+		ORDER BY m.id DESC`, date)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	movements := make([]domain.CashMovement, 0)
+	for rows.Next() {
+		var m domain.CashMovement
+		if err := rows.Scan(&m.ID, &m.OperationalDate, &m.Kind, &m.Description, &m.WorkerName,
+			&m.Amount, &m.Method, &m.CreatedBy, &m.CreatedByName, &m.CreatedAt); err != nil {
+			return nil, err
+		}
+		movements = append(movements, m)
+	}
+	return movements, rows.Err()
+}
+
+func (r *SQLiteRepository) getCashMovementByID(id int) (domain.CashMovement, error) {
+	var m domain.CashMovement
+	err := r.db.QueryRow(`
+		SELECT m.id, m.operational_date, m.kind, COALESCE(m.description,''), COALESCE(m.worker_name,''),
+		       COALESCE(m.amount,0), COALESCE(m.method,''), COALESCE(m.created_by,0),
+		       COALESCE(u.username,''), COALESCE(m.created_at,'')
+		FROM cash_movements m
+		LEFT JOIN users u ON u.id = m.created_by
+		WHERE m.id = ?`, id).
+		Scan(&m.ID, &m.OperationalDate, &m.Kind, &m.Description, &m.WorkerName,
+			&m.Amount, &m.Method, &m.CreatedBy, &m.CreatedByName, &m.CreatedAt)
+	return m, err
+}
+
+func (r *SQLiteRepository) CreateCashMovement(movement domain.CashMovement) (domain.CashMovement, error) {
+	res, err := r.db.Exec(`
+		INSERT INTO cash_movements (operational_date, kind, description, worker_name, amount, method, created_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		movement.OperationalDate, movement.Kind, movement.Description, movement.WorkerName,
+		movement.Amount, movement.Method, movement.CreatedBy)
+	if err != nil {
+		return domain.CashMovement{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return domain.CashMovement{}, err
+	}
+	return r.getCashMovementByID(int(id))
+}
+
+func (r *SQLiteRepository) DeleteCashMovement(id int) error {
+	res, err := r.db.Exec(`DELETE FROM cash_movements WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+func (r *SQLiteRepository) GetCashDay(date string) (domain.CashDay, error) {
+	day := domain.CashDay{
+		Date:      date,
+		Movements: []domain.CashMovement{},
+	}
+
+	session, err := r.GetCashSession(date)
+	if err == nil {
+		day.Session = &session
+		day.BaseCash = session.OpeningCash
+		day.BaseOnline = session.OpeningOnline
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return day, err
+	}
+
+	movements, err := r.GetCashMovements(date)
+	if err != nil {
+		return day, err
+	}
+	day.Movements = movements
+	for _, m := range movements {
+		switch m.Kind {
+		case domain.CashKindSupplies:
+			day.SuppliesTotal += m.Amount
+		case domain.CashKindWorker:
+			day.WorkersTotal += m.Amount
+		case domain.CashKindOther:
+			day.OtherTotal += m.Amount
+		case domain.CashKindBaseIn:
+			if m.Method == "online" {
+				day.ExtraBaseOnline += m.Amount
+			} else {
+				day.ExtraBaseCash += m.Amount
+			}
+		}
+	}
+
+	rows, err := r.db.Query(`
+		SELECT COALESCE(pay,''),
+		       COALESCE(SUM(total - COALESCE(delivery_fee,0)),0),
+		       COALESCE(SUM(COALESCE(delivery_fee,0)),0)
+		FROM orders
+		WHERE CASE WHEN substr(COALESCE(created_at,''),12,8) >= '12:00:00'
+			THEN substr(COALESCE(created_at,''),1,10)
+			ELSE date(substr(COALESCE(created_at,''),1,10), '-1 day') END = ?
+		GROUP BY COALESCE(pay,'')`, date)
+	if err != nil {
+		return day, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var method string
+		var products, delivery float64
+		if err := rows.Scan(&method, &products, &delivery); err != nil {
+			return day, err
+		}
+		if strings.EqualFold(strings.TrimSpace(method), "Efectivo") {
+			day.SalesCash += products
+			day.DeliveryCash += delivery
+		} else {
+			day.SalesOnline += products
+			day.DeliveryOnline += delivery
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return day, err
+	}
+
+	day.ExpensesTotal = day.SuppliesTotal + day.WorkersTotal + day.OtherTotal
+	day.SalesTotal = day.SalesCash + day.SalesOnline
+	day.DeliveryTotal = day.DeliveryCash + day.DeliveryOnline
+	day.CollectedCash = day.BaseCash + day.ExtraBaseCash + day.SalesCash + day.DeliveryCash
+	day.CollectedOnline = day.BaseOnline + day.ExtraBaseOnline + day.SalesOnline + day.DeliveryOnline
+	day.BalanceTotal = day.CollectedCash + day.CollectedOnline - day.ExpensesTotal
+	day.NetProfit = day.SalesTotal - day.ExpensesTotal
+
+	day.BaseCash = roundMoney(day.BaseCash)
+	day.BaseOnline = roundMoney(day.BaseOnline)
+	day.ExtraBaseCash = roundMoney(day.ExtraBaseCash)
+	day.ExtraBaseOnline = roundMoney(day.ExtraBaseOnline)
+	day.SalesCash = roundMoney(day.SalesCash)
+	day.SalesOnline = roundMoney(day.SalesOnline)
+	day.SalesTotal = roundMoney(day.SalesTotal)
+	day.DeliveryCash = roundMoney(day.DeliveryCash)
+	day.DeliveryOnline = roundMoney(day.DeliveryOnline)
+	day.DeliveryTotal = roundMoney(day.DeliveryTotal)
+	day.SuppliesTotal = roundMoney(day.SuppliesTotal)
+	day.WorkersTotal = roundMoney(day.WorkersTotal)
+	day.OtherTotal = roundMoney(day.OtherTotal)
+	day.ExpensesTotal = roundMoney(day.ExpensesTotal)
+	day.CollectedCash = roundMoney(day.CollectedCash)
+	day.CollectedOnline = roundMoney(day.CollectedOnline)
+	day.BalanceTotal = roundMoney(day.BalanceTotal)
+	day.NetProfit = roundMoney(day.NetProfit)
+	return day, nil
+}
+
+func roundMoney(value float64) float64 {
+	return math.Round(value*100) / 100
 }
 
 // --- FUNCIONES AUXILIARES ---

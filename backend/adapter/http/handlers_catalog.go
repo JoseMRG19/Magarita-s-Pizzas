@@ -128,7 +128,7 @@ func (s *Server) handleCreateProduct(w http.ResponseWriter, r *http.Request, adm
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	s.audit(admin.ID, "product.create", fmt.Sprintf("Producto %s (%s) creado", product.Name, product.ID))
+	s.audit(admin.ID, "product.create", fmt.Sprintf("Se creó el producto %s (categoría: %s)", product.Name, product.Cat))
 	writeJSON(w, http.StatusCreated, product)
 }
 
@@ -198,7 +198,7 @@ func (s *Server) handleEditarProducto(w http.ResponseWriter, r *http.Request, ad
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	s.audit(admin.ID, "product.update", fmt.Sprintf("Producto %s (%s) actualizado", product.Name, product.ID))
+	s.audit(admin.ID, "product.update", fmt.Sprintf("Se actualizó el producto %s (categoría: %s)", product.Name, product.Cat))
 	writeJSON(w, http.StatusOK, product)
 }
 
@@ -216,7 +216,7 @@ func (s *Server) handleDesactivarProducto(w http.ResponseWriter, r *http.Request
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.audit(admin.ID, "product.deactivate", fmt.Sprintf("Producto %s desactivado", id))
+	s.audit(admin.ID, "product.deactivate", fmt.Sprintf("Se desactivó el producto con código %s", id))
 	writeJSON(w, http.StatusOK, map[string]bool{"success": true})
 }
 
@@ -256,7 +256,7 @@ func (s *Server) handleCreateCategory(w http.ResponseWriter, r *http.Request, ad
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	s.audit(admin.ID, "category.create", fmt.Sprintf("Categoría %s creada", category.Name))
+	s.audit(admin.ID, "category.create", fmt.Sprintf("Se creó la categoría %s", category.Name))
 	writeJSON(w, http.StatusCreated, category)
 }
 
@@ -274,7 +274,7 @@ func (s *Server) handleDeleteCategory(w http.ResponseWriter, r *http.Request, ad
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	s.audit(admin.ID, "category.delete", fmt.Sprintf("Categoría #%d eliminada", id))
+	s.audit(admin.ID, "category.delete", fmt.Sprintf("Se eliminó la categoría #%d", id))
 	writeJSON(w, http.StatusOK, map[string]bool{"success": true})
 }
 

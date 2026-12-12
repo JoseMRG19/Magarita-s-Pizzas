@@ -41,7 +41,7 @@ func (s *Server) handlePrintOrder(w http.ResponseWriter, r *http.Request, user d
 
 	name, _ := s.configuredPrinterName()
 	if err := s.printer.Print(name, order); err != nil {
-		s.audit(user.ID, "order.print_error", fmt.Sprintf("Pedido #%d: %v", order.ID, err))
+		s.audit(user.ID, "order.print_error", fmt.Sprintf("No se pudo imprimir el pedido #%04d. Motivo: %v", order.ID, err))
 		writeJSON(w, http.StatusBadGateway, map[string]interface{}{
 			"success": false,
 			"printer": name,
@@ -50,7 +50,7 @@ func (s *Server) handlePrintOrder(w http.ResponseWriter, r *http.Request, user d
 		return
 	}
 
-	s.audit(user.ID, "order.print", fmt.Sprintf("Pedido #%d impreso en %s", order.ID, name))
+	s.audit(user.ID, "order.print", fmt.Sprintf("Se imprimió el pedido #%04d en la impresora %s", order.ID, name))
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"success": true,
 		"printer": name,
@@ -107,7 +107,7 @@ func (s *Server) handleSetPrinterSettings(w http.ResponseWriter, r *http.Request
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.audit(admin.ID, "settings.printer", "Impresora configurada: "+name)
+	s.audit(admin.ID, "settings.printer", "Se configuró la impresora principal: "+name)
 
 	writeJSON(w, http.StatusOK, s.printerSettings())
 }

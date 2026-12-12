@@ -71,7 +71,8 @@ func (s *Server) handleSetBordePrices(w http.ResponseWriter, r *http.Request, ad
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.audit(admin.ID, "settings.bordes", fmt.Sprintf("Precios de borde actualizados P:%v S:%v M:%v L:%v XL:%v", prices.P, prices.S, prices.M, prices.L, prices.XL))
+	s.audit(admin.ID, "settings.bordes", fmt.Sprintf("Se actualizaron los precios de borde: Personal %s, Pequeña %s, Mediana %s, Grande %s, XL %s",
+		formatCOP(prices.P), formatCOP(prices.S), formatCOP(prices.M), formatCOP(prices.L), formatCOP(prices.XL)))
 	writeJSON(w, http.StatusOK, prices)
 }
 

@@ -76,7 +76,7 @@ func (s *Server) RegisterRoutes() {
 	s.mux.HandleFunc("POST /api/orders/ready/{id}", s.auth(s.handleOrderReady))
 	s.mux.HandleFunc("POST /api/orders/en_cocina/{id}", s.auth(s.handleOrderEnCocina))
 	s.mux.HandleFunc("GET /api/orders/summary", s.auth(s.handleDailySummary))
-	s.mux.HandleFunc("GET /api/orders/export", s.admin(s.handleExportCSV))
+	s.mux.HandleFunc("GET /api/orders/export", s.admin(s.handleExportExcel))
 	s.mux.HandleFunc("GET /api/orders/print", s.auth(s.handlePrintTicket))
 	s.mux.HandleFunc("POST /api/orders/print", s.auth(s.handlePrintOrder))
 
@@ -91,6 +91,13 @@ func (s *Server) RegisterRoutes() {
 	s.mux.HandleFunc("GET /api/settings/printer", s.admin(s.handleGetPrinterSettings))
 	s.mux.HandleFunc("PUT /api/settings/printer", s.admin(s.handleSetPrinterSettings))
 	s.mux.HandleFunc("POST /api/settings/printer/test", s.admin(s.handleTestPrinter))
+
+	// Caja / balance del día (solo admin)
+	s.mux.HandleFunc("GET /api/cash", s.admin(s.handleGetCashDay))
+	s.mux.HandleFunc("POST /api/cash/open", s.admin(s.handleSaveCashSession))
+	s.mux.HandleFunc("PUT /api/cash/open", s.admin(s.handleSaveCashSession))
+	s.mux.HandleFunc("POST /api/cash/movements", s.admin(s.handleCreateCashMovement))
+	s.mux.HandleFunc("DELETE /api/cash/movements/{id}", s.admin(s.handleDeleteCashMovement))
 }
 
 // Handler devuelve el servidor HTTP con CORS, recuperación de pánicos y cabeceras seguras.

@@ -105,7 +105,7 @@ func (s *Server) handleCreateOrder(w http.ResponseWriter, r *http.Request, user 
 	}
 	created.UserName = user.Username
 	created.UserRole = user.Role
-	s.audit(user.ID, "order.create", fmt.Sprintf("Pedido #%d creado por %s", created.ID, created.Client))
+	s.audit(user.ID, "order.create", fmt.Sprintf("Se creó el pedido #%04d para el cliente %s (%s, %s)", created.ID, created.Client, created.Delivery, created.Pay))
 	writeJSON(w, http.StatusCreated, created)
 }
 
@@ -197,7 +197,7 @@ func (s *Server) handleUpdateOrder(w http.ResponseWriter, r *http.Request, user 
 	}
 	updated.UserName = existing.UserName
 	updated.UserRole = existing.UserRole
-	s.audit(user.ID, "order.update", fmt.Sprintf("Pedido #%d actualizado", updated.ID))
+	s.audit(user.ID, "order.update", fmt.Sprintf("Se actualizó el pedido #%04d (cliente: %s, total: %s)", updated.ID, updated.Client, formatCOP(updated.Total)))
 	writeJSON(w, http.StatusOK, updated)
 }
 
@@ -230,7 +230,7 @@ func (s *Server) handleDeleteOrder(w http.ResponseWriter, r *http.Request, admin
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.audit(admin.ID, "order.delete", fmt.Sprintf("Pedido #%d eliminado", id))
+	s.audit(admin.ID, "order.delete", fmt.Sprintf("Se eliminó el pedido #%04d", id))
 	writeJSON(w, http.StatusOK, map[string]bool{"success": true})
 }
 
@@ -255,7 +255,7 @@ func (s *Server) handleUpdateStatus(w http.ResponseWriter, r *http.Request, user
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.audit(user.ID, "order.status", fmt.Sprintf("Pedido #%d -> %s", body.ID, status))
+	s.audit(user.ID, "order.status", fmt.Sprintf("El pedido #%04d cambió de estado a: %s", body.ID, status))
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "status": status})
 }
 
@@ -273,7 +273,7 @@ func (s *Server) setOrderStatus(w http.ResponseWriter, r *http.Request, user dom
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.audit(user.ID, "order.status", fmt.Sprintf("Pedido #%d -> %s", id, status))
+	s.audit(user.ID, "order.status", fmt.Sprintf("El pedido #%04d cambió de estado a: %s", id, status))
 	writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "status": status})
 }
 
