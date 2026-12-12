@@ -15,6 +15,15 @@
     --blue: #2B7DE9;
     --price: #E2A93B;
     --shadow: 0 8px 24px rgba(0,0,0,.45);
+
+    /* Escala global (compacta) */
+    --fs-base: 13px;
+    --fs-sm: 11px;
+    --fs-xs: 10px;
+    --fs-md: 14px;
+    --fs-lg: 16px;
+    --radius: 10px;
+    --pad-panel: 8px;
   }
   :root[data-theme="light"] {
     /* MODO CLARO (Para lugares con mucha luz) */
@@ -35,12 +44,14 @@
   }
 
   * { box-sizing: border-box; }
+  html { font-size: var(--fs-base); }
   body {
     margin: 0;
     background: var(--bg);
     color: var(--text);
     font-family: "DM Sans", system-ui, -apple-system, sans-serif;
-    line-height: 1.4;
+    font-size: var(--fs-base);
+    line-height: 1.35;
     height: 100vh;
     display: flex;
     flex-direction: column;
@@ -54,11 +65,11 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 8px 12px;
+    gap: 8px;
+    padding: 6px 10px;
     background: #141416;
     color: #F4E9CF;
-    border-bottom: 3px solid var(--red);
+    border-bottom: 2px solid var(--red);
     flex-shrink: 0;
     flex-wrap: wrap;
   }
@@ -69,7 +80,7 @@
   }
   .brand-mini .logo-txt {
     font-family: Anton, Impact, sans-serif;
-    font-size: 20px;
+    font-size: 18px;
     letter-spacing: .04em;
     line-height: 1;
   }
@@ -96,10 +107,10 @@
     border: 0;
     background: transparent;
     color: #B3AA97;
-    padding: 5px 10px;
+    padding: 4px 8px;
     border-radius: 7px;
     font-weight: 700;
-    font-size: 12px;
+    font-size: 11px;
   }
   .view-switch button.active {
     background: var(--red);
@@ -116,13 +127,13 @@
     border: 1px solid #38383E;
     background: #232327;
     color: #F4E9CF;
-    padding: 6px 10px;
-    border-radius: 9px;
-    font-size: 12px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    font-size: 11px;
     font-weight: 700;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
   }
   .btn-top:hover { border-color: var(--gold); }
   .btn-top.excel { background: var(--green-dark); border-color: var(--green); color: #fff; }
@@ -187,7 +198,7 @@
   }
   .panel:last-child { border-right: 0; }
   .panel-head {
-    padding: 9px 12px;
+    padding: 7px 10px;
     background: var(--surface);
     border-bottom: 1px solid var(--line);
     display: flex;
@@ -199,13 +210,13 @@
     margin: 0;
     font-family: Anton, Impact, sans-serif;
     font-weight: 400;
-    font-size: 17px;
+    font-size: 15px;
     letter-spacing: .03em;
   }
   .panel-body {
     flex: 1;
     overflow-y: auto;
-    padding: 10px;
+    padding: var(--pad-panel);
     min-height: 0;
   }
   .panel-body-cart {
@@ -238,8 +249,8 @@
     border: 1px solid var(--line);
     border-left: 4px solid var(--gold);
     border-radius: 10px;
-    padding: 9px;
-    margin-bottom: 8px;
+    padding: 8px;
+    margin-bottom: 7px;
     box-shadow: var(--shadow);
     animation: popIn .25s ease;
   }
@@ -433,7 +444,7 @@
     margin: 0;
     font-family: Anton, Impact, sans-serif;
     font-weight: 400;
-    font-size: 16px;
+    font-size: 14px;
     line-height: 1.05;
   }
   .p-tag {
@@ -442,7 +453,7 @@
     background: var(--gold); color: #18181A;
     padding: 1px 6px; border-radius: 99px; margin-top: 2px;
   }
-  .p-desc { margin: 0; font-size: 11.5px; color: var(--muted); min-height: 14px; }
+  .p-desc { margin: 0; font-size: 10px; color: var(--muted); min-height: 14px; }
   .sizes { display: flex; gap: 4px; }
   .sz {
     flex: 1;
@@ -497,7 +508,7 @@
   }
   .p-price {
     font-family: Anton, Impact, sans-serif;
-    font-size: 19px;
+    font-size: 17px;
     color: var(--price);
   }
   .btn-add {
@@ -579,12 +590,12 @@
   }
 
   .checkout-box {
-    padding: 10px;
+    padding: 8px;
     background: var(--surface);
     border-top: 1px solid var(--line);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
   }
   .seg-group { display: flex; gap: 5px; }
   .seg-btn {
@@ -617,7 +628,7 @@
   }
   .total-row .big-num {
     font-family: Anton, Impact, sans-serif;
-    font-size: 24px;
+    font-size: 21px;
     color: var(--price);
   }
   .btn-submit {
