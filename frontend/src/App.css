@@ -44,7 +44,7 @@
   }
 
   * { box-sizing: border-box; }
-  html { font-size: var(--fs-base); }
+  html { font-size: var(--fs-base); color-scheme: dark light; }
   body {
     margin: 0;
     background: var(--bg);
@@ -56,9 +56,25 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
-  button, input, select { font: inherit; color: inherit; }
+  button, input, select, textarea { font: inherit; color: inherit; }
   button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .65; }
+  img, svg { display: block; }
+  :focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 
   /* BARRA SUPERIOR ESTILO WAILS */
   .topbar {
