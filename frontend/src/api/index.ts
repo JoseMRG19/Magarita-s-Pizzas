@@ -163,13 +163,40 @@ export const api = {
     }),
   exportCierre: async (date?: string) => {
     const day = date || todayKey();
-    const res = await fetch(`/api/orders/export?date=${encodeURIComponent(day)}`, {
-      headers: authHeaders(),
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30000);
+    let res: Response;
+    try {
+      res = await fetch(`/api/orders/export?date=${encodeURIComponent(day)}`, {
+        headers: authHeaders(),
+        signal: controller.signal,
+      });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') {
+        throw new Error('La exportación tardó demasiado. Intenta de nuevo.');
+      }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(text || 'Ocurrió un error. Intenta de nuevo.');
+      let message = text;
+      try {
+        const parsed = JSON.parse(text) as { error?: string };
+        if (parsed && typeof parsed.error === 'string' && parsed.error) message = parsed.error;
+      } catch {
+        // respuesta no JSON
+      }
+      if (res.status === 401 && getAuthToken()) {
+        clearAuthToken();
+        localStorage.removeItem('mp_user');
+        window.dispatchEvent(new Event('mp:unauthorized'));
+      }
+      throw new Error(message || 'Ocurrió un error. Intenta de nuevo.');
     }
+
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
