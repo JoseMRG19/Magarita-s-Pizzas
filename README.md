@@ -4,20 +4,28 @@ Sistema POS **local/offline** para **Margarita's Pizzas**. Backend en Go + SQLit
 
 ## Características
 
-- **POS de escritorio:** menú, carrito, pedidos en vivo, edición/eliminación de pedidos, cierre de caja y búsqueda.
+- **POS de escritorio:** menú, carrito, pedidos en vivo, edición/eliminación de pedidos, caja/balance, cierre y búsqueda.
 - **Vista móvil (mesero):** interfaz móvil a pantalla completa, toma de pedidos y consulta. Detección automática por dispositivo/rol.
 - **Autenticación con token:** login, creación del primer admin (`/api/auth/setup`) y usuarios creados por el admin. Sesiones de 24 h con `Authorization: Bearer <token>`.
 - **Roles:**
-  - `admin`: vista de escritorio, usuarios, productos, auditoría, cierre de caja, eliminación de pedidos.
+  - `admin`: vista de escritorio, usuarios, productos, auditoría, caja/cierre, eliminación de pedidos e impresora.
   - `mesero`: vista móvil, creación/edición/consulta de pedidos y cambio de estado.
 - **Pedidos:** estados `pending` (en cocina) → `ready` (listo) → `delivered` (entregado). El backend valida roles, recalcula totales y protege los endpoints.
+- **Métodos de pago:** Efectivo, Transferencia y Tarjeta. El efectivo se cuenta en caja y Transferencia/Tarjeta en saldo online.
+- **Domicilios:** la tarifa de domicilio se registra aparte y **no se suma a la ganancia** del día.
+- **Caja / Balance diario (admin):**
+  - apertura de base del día (efectivo y online), con opción de editarla durante el día
+  - registro de movimientos: insumos, pagos a trabajadores y otros gastos
+  - ingresos extra a base
+  - resumen del día: ventas por método, lo que entró, gastos, saldo disponible y ganancia
+  - el día operativo inicia a las **12:00 p. m.** (antes de esa hora se sigue contando como el día operativo anterior)
+- **Cierre de caja:** resumen real del día y exportación a **Excel (.xlsx)** con formato (hojas Resumen/Pedidos/Gastos, totales, filtros y gráfico).
 - **Productos:** edición real de nombre, estado activo y precios por tamaño desde la UI de admin.
-- **Cierre de caja:** resumen real del día por método de pago y exportación a CSV compatible con Excel.
-- **Auditoría:** registra login, creación/edición/eliminación de pedidos, cambios de estado, usuarios y productos.
+- **Auditoría / Historial de cambios:** registra en español acciones como inicio de sesión, pedidos, productos, caja, impresora y exportaciones, con detalle de quién lo hizo y cuándo.
 - **Base de datos local:** SQLite (`margaritas.db`) con WAL, índices, migraciones y seed de productos.
 - **QR / red local:** endpoint `/api/network` para mostrar la URL de acceso desde celulares en la misma WiFi.
 - **Ejecutable único:** el frontend va embebido con `//go:embed`; al iniciar abre Edge/Chrome en modo app (sin pestañas ni barra de direcciones).
-- **Impresión térmica ESC/POS (80 mm):** el botón 🖨️ manda la tirilla directo a la impresora configurada en el PC, sin abrir el diálogo del navegador. Funciona igual desde PC, Android o iPhone: el teléfono solo envía la petición.
+- **Impresión térmica ESC/POS (80 mm):** el botón 🖨️ manda la tirilla directo a la impresora configurada en el PC, sin abrir el diálogo del navegador.
 
 ## Stack técnico
 
@@ -26,6 +34,7 @@ Sistema POS **local/offline** para **Margarita's Pizzas**. Backend en Go + SQLit
 - `net/http` (rutas con patrones y métodos)
 - SQLite con `modernc.org/sqlite` (driver puro Go, sin CGO)
 - `golang.org/x/crypto/bcrypt` para contraseñas
+- `github.com/xuri/excelize/v2` para exportar cierres en Excel
 - Arquitectura por capas: `domain`, `usecase`, `adapter/http`, `adapter/db`
 - Frontend embebido con `embed`
 
@@ -105,7 +114,7 @@ Parámetros opcionales: `-SkipTests` y `-SkipFrontend` (este último solo si ya 
 
 > Para cambiar el logo, reemplaza `assets/logo.png` por la versión en alta resolución (ideal 512×512 o más) y vuelve a ejecutar `build.ps1`.
 
-Resultado: **`release\MargaritasPOS.exe`** (un solo archivo, ~11 MB). En el PC destino:
+Resultado: **`release\MargaritasPOS.exe`** (un solo archivo). En el PC destino:
 
 1. Copiar el `.exe` a una carpeta escribible (por ejemplo `C:\MargaritasPOS`).
 2. Doble clic. Se crea `margaritas.db` junto al ejecutable y se abre la app en Edge/Chrome en modo ventana.
@@ -134,14 +143,6 @@ El botón **Navegador** queda como respaldo para imprimir con el diálogo de Win
 3. Elige la impresora de la lista (o escribe el nombre exacto) y pulsa **💾 Guardar**.
 4. Pulsa **🧪 Probar impresión** para verificar que responde.
 
-El panel solo lo ve el administrador en la vista de escritorio. Los meseros, desde el teléfono, solo usan el botón de imprimir del ticket.
-
-Si el nombre no existe, el error muestra las impresoras instaladas en el PC para corregirlo.
-
-Alternativa sin panel: crear `impresora.txt` junto a `MargaritasPOS.exe` con el nombre exacto, o definir la variable `MP_PRINTER`. Si no hay configuración se usa `POS-80`.
-
-Si la impresora está apagada, sin papel o con otro nombre, el pedido se guarda igual y el error aparece en la ventana del ticket.
-
 ## Base de datos
 
 - Archivo por defecto: `margaritas.db` junto al ejecutable.
@@ -150,13 +151,21 @@ Si la impresora está apagada, sin papel o con otro nombre, el pedido se guarda 
 - Los estados antiguos (`done`, `listo`, `en_cocina`) se normalizan a `pending`/`ready`/`delivered`.
 - El seed agrega productos faltantes sin sobrescribir precios ya editados.
 
+Tablas principales:
+- `users`: usuarios y roles.
+- `categories` / `products` / `product_sizes`: catálogo y precios.
+- `orders` / `order_items`: pedidos y detalle.
+- `cash_sessions`: base de caja por día operativo.
+- `cash_movements`: gastos/movimientos de caja.
+- `audit_logs`: historial de cambios.
+
 ### Reiniciar la DB desde cero (desarrollo)
 
 1. Detener el backend.
 2. Eliminar `margaritas.db` (y `margaritas.db-wal` / `margaritas.db-shm` si existen).
 3. Iniciar de nuevo.
 
-> Esto borra usuarios, pedidos, ventas y auditoría.
+> Esto borra usuarios, pedidos, ventas, caja y auditoría.
 
 ## Autenticación y primer uso
 
@@ -192,6 +201,11 @@ Requieren token:
 - `POST /api/orders/status`
 - `POST /api/orders/ready/{id}`, `POST /api/orders/en_cocina/{id}`
 - `GET /api/orders/summary?date=YYYY-MM-DD`
+- `GET /api/orders/export?date=YYYY-MM-DD` (admin, Excel `.xlsx`)
+- `GET /api/cash?date=YYYY-MM-DD` (admin)
+- `PUT /api/cash/opening` (admin)
+- `POST /api/cash/movements` (admin)
+- `DELETE /api/cash/movements/{id}` (admin)
 - `GET /api/settings/bordes` (precios de borde)
 - `GET/PUT /api/settings/printer`, `POST /api/settings/printer/test` (admin)
 - `GET /api/orders/print?id=<id>`
@@ -199,11 +213,16 @@ Requieren token:
 - `POST /api/users` (admin)
 - `POST /api/products`, `PUT /api/productos/editar/{id}`, `POST /api/productos/desactivar/{id}` (admin)
 - `DELETE /api/orders?id=<id>` (admin)
-- `GET /api/orders/export?date=YYYY-MM-DD` (admin, CSV)
 - `GET /api/audit` (admin)
 - `GET /api/ventas`, `GET /api/ventas/{id}` (admin)
 
 La especificación completa está en `swagger.json`.
+
+## Cierre y respaldo recomendado
+
+- El **día operativo** inicia a las 12:00 p. m.
+- Al final del día, descarga el **Excel de cierre** y guárdalo en una carpeta de respaldos (el archivo sale con la fecha).
+- El Excel es un respaldo útil, pero la información también queda guardada en la base de datos.
 
 ## Tests
 
@@ -211,8 +230,6 @@ La especificación completa está en `swagger.json`.
 cd "D:\Proyecto Margarita's pizza"
 go test ./...
 ```
-
-Incluye pruebas de productos, pedidos, resumen diario, ventas derivadas de pedidos y usuarios.
 
 ## Acceso desde móvil (misma WiFi)
 
