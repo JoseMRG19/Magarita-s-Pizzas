@@ -239,6 +239,14 @@
     min-height: 180px;
     overflow-y: auto;
     scrollbar-gutter: stable;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .panel-body-cart .checkout-box {
+    margin-top: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
   }
 
   /* COLUMNA 1: COLA DE PEDIDOS EN VIVO */

@@ -794,16 +794,18 @@ export default function App() {
             <h2>🧾 PEDIDO ACTUAL</h2>
             <button className="btn-xs" onClick={clearCart}>Vaciar</button>
           </div>
-          <div className="panel-body panel-body-cart"><CartLines cart={cart} onQty={updateQty} onExtra={(key) => setModal({ type: 'extra', cartKey: key })} onRemoveExtra={removeExtraFromItem} /></div>
-          <CheckoutBox
-            delivery={delivery} pay={pay} client={client} phone={phone} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
-            deliveryFee={deliveryFee}
-            onDelivery={setDelivery} onPay={setPay} onClient={setClient} onPhone={setPhone} onAddr={setAddr} onDeliveryFee={setDeliveryFee}
-            onAddExtra={addExtra}
-            onSubmit={() => submitOrder('💻 Caja PC')} submitLabel={editingOrderId ? '✏️ Actualizar pedido' : '💾 Guardar pedido'}
-            submitting={savingOrder}
-            editingOrderId={editingOrderId} onCancelEdit={cancelEditOrder}
-          />
+          <div className="panel-body panel-body-cart">
+            <CartLines cart={cart} onQty={updateQty} onExtra={(key) => setModal({ type: 'extra', cartKey: key })} onRemoveExtra={removeExtraFromItem} />
+            <CheckoutBox
+              delivery={delivery} pay={pay} client={client} phone={phone} addr={addr} total={grandTotal} disabled={!cartCount || (delivery === 'Domicilio' && deliveryFee.trim() === '')}
+              deliveryFee={deliveryFee}
+              onDelivery={setDelivery} onPay={setPay} onClient={setClient} onPhone={setPhone} onAddr={setAddr} onDeliveryFee={setDeliveryFee}
+              onAddExtra={addExtra}
+              onSubmit={() => submitOrder('💻 Caja PC')} submitLabel={editingOrderId ? '✏️ Actualizar pedido' : '💾 Guardar pedido'}
+              submitting={savingOrder}
+              editingOrderId={editingOrderId} onCancelEdit={cancelEditOrder}
+            />
+          </div>
         </section>
       </main>
 
